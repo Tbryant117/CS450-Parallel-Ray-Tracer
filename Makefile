@@ -6,22 +6,25 @@ SRC_DIR = ./src
 BUILD_DIR = ./build
 OUTPUT_DIR = ./output
 
-raycast : raycast.o scene.o ppm.o v3math.o sceneParser.o
-	$(CC) $(LFLAGS) $(BUILD_DIR)/raycast.o $(BUILD_DIR)/scene.o $(BUILD_DIR)/ppm.o $(BUILD_DIR)/v3math.o $(BUILD_DIR)/sceneParser.o -o $(BUILD_DIR)/raycast
+$(BUILD_DIR) $(OUTPUT_DIR):
+	mkdir -p $@
 
-raycast.o : $(SRC_DIR)/raycast.cpp 
-	$(CC) -I./include $(CFLAGS) $(SRC_DIR)/raycast.cpp -o $(BUILD_DIR)/raycast.o
+$(BUILD_DIR)/raycast : $(BUILD_DIR)/raycast.o $(BUILD_DIR)/scene.o $(BUILD_DIR)/ppm.o $(BUILD_DIR)/v3math.o $(BUILD_DIR)/sceneParser.o
+	$(CC) $(LFLAGS) $^ -o $@
 
-scene.o : $(SRC_DIR)/scene.cpp
-	$(CC) -I./include $(CFLAGS) $(SRC_DIR)/scene.cpp -o $(BUILD_DIR)/scene.o
+$(BUILD_DIR)/raycast.o : $(SRC_DIR)/raycast.cpp | $(BUILD_DIR)
+	$(CC) -I./include $(CFLAGS) $< -o $@
 
-ppm.o : $(SRC_DIR)/ppm.cpp
-	$(CC) -I./include $(CFLAGS) $(SRC_DIR)/ppm.cpp -o $(BUILD_DIR)/ppm.o
+$(BUILD_DIR)/scene.o : $(SRC_DIR)/scene.cpp | $(BUILD_DIR)
+	$(CC) -I./include $(CFLAGS) $< -o $@
 
-v3math.o : $(SRC_DIR)/v3math.cpp 
-	$(CC) -I./include $(CFLAGS) $(SRC_DIR)/v3math.cpp -o $(BUILD_DIR)/v3math.o
+$(BUILD_DIR)/ppm.o : $(SRC_DIR)/ppm.cpp | $(BUILD_DIR)
+	$(CC) -I./include $(CFLAGS) $< -o $@
 
-sceneParser.o : $(SRC_DIR)/sceneParser.cpp
-	$(CC) -I./include $(CFLAGS) $(SRC_DIR)/sceneParser.cpp -o $(BUILD_DIR)/sceneParser.o
+$(BUILD_DIR)/v3math.o : $(SRC_DIR)/v3math.cpp | $(BUILD_DIR)
+	$(CC) -I./include $(CFLAGS) $< -o $@
+
+$(BUILD_DIR)/sceneParser.o : $(SRC_DIR)/sceneParser.cpp | $(BUILD_DIR)
+	$(CC) -I./include $(CFLAGS) $< -o $@
 clean:
-	\rm $(BUILD_DIR)/*.o $(BUILD_DIR)/raycast $(OUTPUT_DIR)/*.ppm
+	rm -f $(BUILD_DIR)/*.o $(BUILD_DIR)/raycast $(OUTPUT_DIR)/*.ppm
