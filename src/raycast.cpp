@@ -88,7 +88,13 @@ int main(int argc, char *argv[])
     }
 
     // dump to ppm
-    ppmWrite(argv[4], pixmap, &pixmapMetadata);
+    char filename_with_path[256];
+    
+    // prepend output path to filename
+    strcpy(filename_with_path, OUT_FILE_PATH);
+    strcat(filename_with_path, argv[4]);
+
+    ppmWrite(filename_with_path, pixmap, &pixmapMetadata);
 
     // clean up
     free(pixmap);

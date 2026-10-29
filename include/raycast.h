@@ -17,6 +17,7 @@
 #define CHANNELS 3
 #define DEFAULT_SHININESS 20
 #define MAX_RECURSION 5
+#define OUT_FILE_PATH "./output/"
 
 inline constexpr Color BACKGROUND_COLOR{0.0f, 0.0f, 0.0f};
 
