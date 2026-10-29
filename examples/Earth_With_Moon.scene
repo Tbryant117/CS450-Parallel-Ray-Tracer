@@ -1,0 +1,7 @@
+img410scene
+camera width: 2 height: 1;
+light color: 2 2 2 radial_a2: 0.0 radial_a1: 0.0 radial_a0: 1.0 position: -15 0 5;
+sphere texture: Earth.ppm reflection: 0.1 c_diff: 0.1 0.4 0.8 c_spec: 0.3 0.3 0.3 position: -1.5 0 -8 radius: 1.0;
+sphere texture: Moon.ppm reflection: 0.0 c_diff: 0.6 0.6 0.6 c_spec: 0.0 0.0 0.0 position: 2.0 0 -8 radius: 0.27;
+
+end
