@@ -89,7 +89,11 @@ int main(int argc, char *argv[])
 
     // dump to ppm
     char filename_with_path[256];
-    
+
+    // make sure output filename is not too long for buffer
+    assert(strlen(argv[4]) < 256);
+    assert(strlen(argv[4]) < 256 - strlen(OUT_FILE_PATH) - 1);
+
     // prepend output path to filename
     strcpy(filename_with_path, OUT_FILE_PATH);
     strcat(filename_with_path, argv[4]);
