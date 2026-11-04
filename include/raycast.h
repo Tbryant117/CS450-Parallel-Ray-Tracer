@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include "ppm.h"
 #include "color.h"
+#include "sceneParser.h"
 
 #define MAX_OBJECTS 128
 #define SCENE_ORIGIN {0.0f, 0.0f, 0.0f}
@@ -24,43 +25,42 @@ inline constexpr Color BACKGROUND_COLOR{0.0f, 0.0f, 0.0f};
 
 
 Color directShade(
-    SceneObject *intersectObj,
+    Scene *scene,
+    int intersectObjIndex,
     float *intersectPt,
     float *rd,
     Color lightColor,
     float *lightVec);
 
 Color shade(
-    std::vector<SceneObject *> &sceneObjects,
-    std::vector<Light *> &lights,
-    SceneObject *intersectObj,
+    Scene *scene,
+    int intersectObjIndex,
     float *intersectPt,
     float *rd,
-    int level
-);
+    int level);
 
-void castRay(
+/*void castRay(
     float *ro,
     float *rd,
     std::vector<SceneObject *> &sceneObjects,
     float *t,
-    SceneObject *&intersectObj);
+    SceneObject *&intersectObj);*/
+void castRay(
+    float *ro,
+    float *rd,
+    Scene *scene,
+    int *intersectObjIndex,
+    float *t);
 
 bool checkShadow(
-    std::vector<SceneObject *> &sceneObjects,
-    SceneObject *intersectObj,
+    Scene *scene,
+    int intersectObjIndex,
     float *intersectPt,
     float *lightVec,
-    float lightDistance
-);
+    float lightDistance);
 
-void parseScene(
-    char *filename, 
-    std::vector<SceneObject *> &sceneObjects,
-    std::vector<Light *> &lights, 
-    float *viewWidth, 
-    float *viewHeight 
-);
 bool str_eq(const char *s1, const char *s2);
+
+float *vertexAtIndex(Scene *scene, int index);
 
 #endif

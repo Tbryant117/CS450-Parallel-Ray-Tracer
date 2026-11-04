@@ -23,17 +23,13 @@ int main(int argc, char *argv[])
 
     float ro[3] = SCENE_ORIGIN;
 
-    float viewWidth;
-    float viewHeight;
-
-    std::vector<SceneObject *> sceneObjects;
-    sceneObjects.reserve(MAX_OBJECTS);
-
-    std::vector<Light *> lights;
-    lights.reserve(MAX_OBJECTS);
+    Scene *scene = new Scene();
 
     // parse scene file
-    parseScene(argv[3], sceneObjects, lights, &viewWidth, &viewHeight);
+    parseScene(argv[3], scene);
+
+    float viewWidth = scene->viewWidth;
+    float viewHeight = scene->viewHeight;
 
     float pixelOffsetX = viewWidth / (2.0f * imgWidth);
     float pixelOffsetY = viewHeight / (2.0f * imgHeight);
@@ -43,7 +39,7 @@ int main(int argc, char *argv[])
     {
         for (int imgX = 0; imgX < imgWidth; imgX++)
         {
-            SceneObject *intersectObj = NULL;
+            int intersectObjIndex = -1;
             float minT = INFINITY;
             float rd[3];
 
@@ -56,7 +52,7 @@ int main(int argc, char *argv[])
             v3_normalize(rd, rd);
 
             // calc intersection(s)
-            castRay(ro, rd, sceneObjects, &minT, intersectObj);
+            castRay(ro, rd, scene, &intersectObjIndex, &minT);
 
             float intersectPt[3];
             v3_copy(intersectPt, rd);
@@ -67,9 +63,9 @@ int main(int argc, char *argv[])
             // assign pixel in pixmap
             int pixIndex = (imgWidth * imgY + imgX) * CHANNELS;
 
-            if (intersectObj != NULL)
+            if (intersectObjIndex != -1)
             {
-                Color finalColor = shade(sceneObjects, lights, intersectObj, intersectPt, rd, 0);
+                Color finalColor = shade(scene, intersectObjIndex, intersectPt, rd, 0);
 
                 finalColor.clamp();
 
@@ -103,17 +99,14 @@ int main(int argc, char *argv[])
     // clean up
     free(pixmap);
 
-    for (auto obj : sceneObjects)
-    {
-        delete obj;
-    }
-    for (auto light : lights)
+    for (auto light : scene->lights)
     {
         delete light;
     }
 
-    sceneObjects.clear();
-    lights.clear();
+    scene->triangles.clear();
+    scene->lights.clear();
+    delete scene;
 
     return 0;
 }
@@ -121,37 +114,45 @@ int main(int argc, char *argv[])
 void castRay(
     float *ro,
     float *rd,
-    std::vector<SceneObject *> &sceneObjects,
-    float *t,
-    SceneObject *&intersectObj)
+    Scene *scene,
+    int *intersectObjIndex,
+    float *t)
 {
     *t = INFINITY;
 
-    for (const auto &obj : sceneObjects)
+    for (int i = 0; i < scene->triangles.size(); i++)
     {
-        float wkgT = obj->intersect(ro, rd);
+        float wkgT = intersectTriangle(
+            ro, rd, 
+            vertexAtIndex(scene, scene->triangles[i].v0), 
+            vertexAtIndex(scene, scene->triangles[i].v1), 
+            vertexAtIndex(scene, scene->triangles[i].v2));
 
         // check if minimum was updated
         if (wkgT > 0 && wkgT < *t)
         {
             *t = wkgT;
-            intersectObj = obj;
+            *intersectObjIndex = i;
         }
     }
 }
 
 bool checkShadow(
-    std::vector<SceneObject *> &sceneObjects,
-    SceneObject *intersectObj,
+    Scene *scene,
+    int intersectObjIndex,
     float *intersectPt,
     float *lightVec,
     float lightDistance)
 {
-    for (auto const obj : sceneObjects)
+    for (int i = 0; i < scene->triangles.size(); i++)
     {
-        if (obj != intersectObj)
+        if (i != intersectObjIndex)
         {
-            float wkgT = obj->intersect(intersectPt, lightVec);
+            float wkgT = intersectTriangle(
+                intersectPt, lightVec, 
+                vertexAtIndex(scene, scene->triangles[i].v0), 
+                vertexAtIndex(scene, scene->triangles[i].v1), 
+                vertexAtIndex(scene, scene->triangles[i].v2));
 
             // Check if in shadow
             if (wkgT < lightDistance && wkgT > 0)
@@ -166,7 +167,8 @@ bool checkShadow(
 }
 
 Color directShade(
-    SceneObject *intersectObj,
+    Scene *scene,
+    int intersectObjIndex,
     float *intersectPt,
     float *rd,
     Color lightColor,
@@ -176,7 +178,13 @@ Color directShade(
     float R[3];
     float V[3];
 
-    intersectObj->getNormal(N, intersectPt);
+    int materialIndex = scene->triangles[intersectObjIndex].materialIndex;
+
+    getTriangleNormal(
+        N, 
+        vertexAtIndex(scene, scene->triangles[intersectObjIndex].v0), 
+        vertexAtIndex(scene, scene->triangles[intersectObjIndex].v1), 
+        vertexAtIndex(scene, scene->triangles[intersectObjIndex].v2));
 
     if (v3_dot_product(rd, N) > 0)
     {
@@ -201,8 +209,9 @@ Color directShade(
 
     if (lightAngleDot > 0)
     {
-        if (intersectObj)
-        diffComponent = intersectObj->getColor(intersectPt) * lightColor * lightAngleDot;
+        
+        diffComponent = scene->materials[materialIndex].diff * lightColor * lightAngleDot;
+    
     }
 
     // calculate specular component if reflect is not parallel
@@ -213,7 +222,7 @@ Color directShade(
     {
         float highlightComponent = powf(reflectAngleDot, DEFAULT_SHININESS);
 
-        specComponent = intersectObj->getSpec() * lightColor * highlightComponent;
+        specComponent = scene->materials[materialIndex].spec * lightColor * highlightComponent;
     }
 
     return (diffComponent + specComponent);
@@ -221,9 +230,8 @@ Color directShade(
 }
 
 Color shade(
-    std::vector<SceneObject *> &sceneObjects,
-    std::vector<Light *> &lights,
-    SceneObject *intersectObj,
+    Scene *scene,
+    int intersectObjIndex,
     float *intersectPt,
     float *rd,
     int level)
@@ -239,7 +247,12 @@ Color shade(
         // get reflection vector of incoming ray
         float R[3];
         float N[3];
-        intersectObj->getNormal(N, intersectPt);
+
+        getTriangleNormal(
+            N, 
+            vertexAtIndex(scene, scene->triangles[intersectObjIndex].v0), 
+            vertexAtIndex(scene, scene->triangles[intersectObjIndex].v1), 
+            vertexAtIndex(scene, scene->triangles[intersectObjIndex].v2));
 
         v3_reflect(R, rd, N);
         v3_normalize(R, R);
@@ -253,12 +266,12 @@ Color shade(
         v3_add(intersectPtOffset, dR, intersectPt);
 
         // cast ray from intersect in the direction of the reflect
-        SceneObject *mIntersectObj = NULL;
+        int mIntersectObjIndex = -1;
         float t = INFINITY;
 
-        castRay(intersectPtOffset, R, sceneObjects, &t, mIntersectObj);
+        castRay(intersectPtOffset, R, scene, &mIntersectObjIndex, &t);
 
-        if (mIntersectObj == NULL)
+        if (mIntersectObjIndex == -1)
             colorRef = BACKGROUND_COLOR;
         else
         {
@@ -267,17 +280,17 @@ Color shade(
             v3_scale(mIntersectPt, t);
             v3_add(mIntersectPt, mIntersectPt, intersectPtOffset);
 
-            colorRef = shade(sceneObjects, lights, mIntersectObj, mIntersectPt, R, level + 1);
+            colorRef = shade(scene, mIntersectObjIndex, mIntersectPt, R, level + 1);
         }
 
-        for (const auto light : lights)
+        for (const auto light : scene->lights)
         {
             float lightVec[3];
             v3_from_points(lightVec, intersectPt, light->getPosition());
             float lightDist = v3_length(lightVec);
             v3_normalize(lightVec, lightVec);
 
-            if (!checkShadow(sceneObjects, intersectObj, intersectPt, lightVec, lightDist))
+            if (!checkShadow(scene, intersectObjIndex, intersectPt, lightVec, lightDist))
             {
                 // calculate attenuation factors
                 float radAttn = 1.0f / (light->getRadA0() + light->getRadA1() * lightDist + light->getRadA2() * lightDist * lightDist);
@@ -291,7 +304,7 @@ Color shade(
                     angAttn = powf(v3_dot_product(lightVec, lightDir), light->getAngularA0());
                 }
 
-                Color directLight = directShade(intersectObj, intersectPt, rd, light->getColor(), lightVec);
+                Color directLight = directShade(scene, intersectObjIndex, intersectPt, rd, light->getColor(), lightVec);
 
                 // apply attenuation
                 float totalAttn = radAttn * angAttn;
@@ -299,9 +312,14 @@ Color shade(
             }
         }
 
-        Color finalColor = colorLight * (1.0f - intersectObj->reflectivity()) + colorRef * intersectObj->reflectivity();
+        Color finalColor = colorLight * (1.0f - scene->materials[scene->triangles[intersectObjIndex].materialIndex].reflection) + colorRef * scene->materials[scene->triangles[intersectObjIndex].materialIndex].reflection;
 
         return finalColor;
         // return colorRef;
     }
+}
+
+float *vertexAtIndex(Scene *scene, int index)
+{
+    return &scene->vertices[index * 3];
 }

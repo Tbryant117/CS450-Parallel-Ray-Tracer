@@ -1,41 +1,41 @@
 #include "objParser.h"
 
 
-void parseObjFile(char *filename, Mesh *mesh) {
+void parseObjFile(char *filename, int materialIndex, std::vector<float> &vertices, std::vector<Triangle> &triangles) {
 
     // open file
     FILE *inFile = fopen(filename, "r");
+    char line[256];
+    int numVertices = vertices.size() / 3; // flat float array, so divide by 3 to get number of vertices
 
     assert(inFile != NULL);
 
     // read file line by line
-    while (!feof(inFile)) {
-        char wkgStr[64];
+    while (fgets(line, sizeof(line), inFile)) {
+        
         float wkgVertex[3];
         int wkgFace[3];
 
-        fscanf(inFile, "%s ", wkgStr);
-
         // check vertex
-        if (wkgStr[0] == 'v') {
-            // parse vertex and add to mesh->vertices
-            fscanf(inFile, "%f %f %f ", &wkgVertex[0], &wkgVertex[1], &wkgVertex[2]);
-            mesh->vertices.push_back(wkgVertex[0]);
-            mesh->vertices.push_back(wkgVertex[1]);
-            mesh->vertices.push_back(wkgVertex[2]);
+        if (line[0] == 'v' && line[1] == ' ') {
+            // parse vertex and add to vertices vector
+            sscanf(line, "v %f %f %f", &wkgVertex[0], &wkgVertex[1], &wkgVertex[2]);
+
+            // apply transformation to vertex if needed TODO: implement transformation
+            vertices.push_back(wkgVertex[0]);
+            vertices.push_back(wkgVertex[1]);
+            vertices.push_back(wkgVertex[2]);
         }
         // otherwise check face
-        else if (wkgStr[0] == 'f') {
-            // parse face and add to mesh->faces
-            fscanf(inFile, "%d %d %d ", &wkgFace[0], &wkgFace[1], &wkgFace[2]);
-            mesh->faces.push_back(wkgFace[0]);
-            mesh->faces.push_back(wkgFace[1]);
-            mesh->faces.push_back(wkgFace[2]);
+        else if (line[0] == 'f' && line[1] == ' ') {
+            // parse face and add to faces vector
+            sscanf(line, "f %d %d %d", &wkgFace[0], &wkgFace[1], &wkgFace[2]);
+            // offset by 1 because obj files are 1-indexed and add current number of vertices to each index
+            triangles.push_back({wkgFace[0] - 1 + numVertices, wkgFace[1] - 1 + numVertices, wkgFace[2] - 1 + numVertices, materialIndex});
         }
         // otherwise ignore line
     }
 
     // close file
     fclose(inFile);
-    return true;
 }

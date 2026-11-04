@@ -11,7 +11,7 @@ all: $(BUILD_DIR)/raycast | $(OUTPUT_DIR)
 $(BUILD_DIR) $(OUTPUT_DIR):
 	mkdir -p $@
 
-$(BUILD_DIR)/raycast : $(BUILD_DIR)/raycast.o $(BUILD_DIR)/scene.o $(BUILD_DIR)/ppm.o $(BUILD_DIR)/v3math.o $(BUILD_DIR)/sceneParser.o
+$(BUILD_DIR)/raycast : $(BUILD_DIR)/raycast.o $(BUILD_DIR)/scene.o $(BUILD_DIR)/ppm.o $(BUILD_DIR)/v3math.o $(BUILD_DIR)/sceneParser.o $(BUILD_DIR)/objParser.o
 	$(CC) $(LFLAGS) $^ -o $@
 
 $(BUILD_DIR)/%.o : $(SRC_DIR)/%.cpp | $(BUILD_DIR)

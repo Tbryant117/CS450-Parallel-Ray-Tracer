@@ -2,11 +2,9 @@
 #define OBJ_PARSER_H
 #include <string>
 #include <assert.h>
-#include "mesh.h"
+#include "scene.h"
 
-
-
-void parseObjFile(char *filename, Mesh *mesh);
+void parseObjFile(char *filename, int materialIndex, std::vector<float> &vertices, std::vector<Triangle> &triangles);
 
 
 #endif
