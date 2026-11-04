@@ -99,11 +99,12 @@ void parseScene(char *filename, Scene *scene)
                 float diff[3];
                 float spec[3];
                 float reflection;
-                char filename[64];
-
-                fscanf(inFile, "%s ", wkgStr);
+                char filename[256];
 
                 do {
+
+                    fscanf(inFile, "%s ", wkgStr);
+                    
                     if (str_eq(wkgStr, "c_diff:"))
                     {
                         fscanf(inFile, "%f %f %f ", &diff[0], &diff[1], &diff[2]);
