@@ -31,57 +31,14 @@ int main(int argc, char *argv[])
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
 
-    float pixelOffsetX = viewWidth / (2.0f * imgWidth);
-    float pixelOffsetY = viewHeight / (2.0f * imgHeight);
-
-    // loop over img width, height
-    for (int imgY = 0; imgY < imgHeight; imgY++)
-    {
-        for (int imgX = 0; imgX < imgWidth; imgX++)
-        {
-            int intersectObjIndex = -1;
-            float minT = INFINITY;
-            float rd[3];
-
-            // calc rd (vector direction of ray)
-            rd[0] = -0.5 * viewWidth + imgX * (viewWidth / imgWidth) + pixelOffsetX;
-            rd[1] = 0.5 * viewHeight - imgY * (viewHeight / imgHeight) + pixelOffsetY;
-            rd[2] = -1; // view plane is -1 world units from camera
-
-            // normalize rd
-            v3_normalize(rd, rd);
-
-            // calc intersection(s)
-            castRay(ro, rd, scene, &intersectObjIndex, &minT);
-
-            float intersectPt[3];
-            v3_copy(intersectPt, rd);
-            v3_scale(intersectPt, minT);
-
-            v3_add(intersectPt, intersectPt, ro);
-
-            // assign pixel in pixmap
-            int pixIndex = (imgWidth * imgY + imgX) * CHANNELS;
-
-            if (intersectObjIndex != -1)
-            {
-                Color finalColor = shade(scene, intersectObjIndex, intersectPt, rd, 0);
-
-                finalColor.clamp();
-
-                pixmap[pixIndex] = finalColor.redInt();
-                pixmap[pixIndex + 1] = finalColor.greenInt();
-                pixmap[pixIndex + 2] = finalColor.blueInt();
-            }
-            else
-            {
-                // assign to background color if no intersect
-                pixmap[pixIndex] = BACKGROUND_COLOR.redInt();
-                pixmap[pixIndex + 1] = BACKGROUND_COLOR.greenInt();
-                pixmap[pixIndex + 2] = BACKGROUND_COLOR.blueInt();
-            }
-        }
-    }
+    renderImage(
+        imgWidth,
+        imgHeight,
+        viewWidth,
+        viewHeight,
+        ro,
+        scene,
+        pixmap);
 
     // dump to ppm
     char filename_with_path[256];
@@ -109,6 +66,89 @@ int main(int argc, char *argv[])
     delete scene;
 
     return 0;
+}
+
+static void renderImage(
+    int imgWidth,
+    int imgHeight,
+    float viewWidth,
+    float viewHeight,
+    float *ro,
+    Scene *scene,
+    uint8_t *pixmap)
+{
+    for (int imgY = 0; imgY < imgHeight; imgY++)
+    {
+        for (int imgX = 0; imgX < imgWidth; imgX++)
+        {
+            renderPixel(
+                imgX,
+                imgY,
+                imgWidth,
+                imgHeight,
+                viewWidth,
+                viewHeight,
+                ro,
+                scene,
+                pixmap);
+        }
+    }
+}
+
+static void renderPixel(
+    int imgX,
+    int imgY,
+    int imgWidth,
+    int imgHeight,
+    float viewWidth,
+    float viewHeight,
+    float *ro,
+    Scene *scene,
+    uint8_t *pixmap)
+{
+    const float pixelOffsetX = viewWidth / (2.0f * imgWidth);
+    const float pixelOffsetY = viewHeight / (2.0f * imgHeight);
+    int intersectObjIndex = -1;
+    float minT = INFINITY;
+    float rd[3];
+
+    // calc rd (vector direction of ray)
+    rd[0] = -0.5 * viewWidth + imgX * (viewWidth / imgWidth) + pixelOffsetX;
+    rd[1] = 0.5 * viewHeight - imgY * (viewHeight / imgHeight) + pixelOffsetY;
+    rd[2] = -1; // view plane is -1 world units from camera
+
+    // normalize rd
+    v3_normalize(rd, rd);
+
+    // calc intersection(s)
+    castRay(ro, rd, scene, &intersectObjIndex, &minT);
+
+    float intersectPt[3];
+    v3_copy(intersectPt, rd);
+    v3_scale(intersectPt, minT);
+
+    v3_add(intersectPt, intersectPt, ro);
+
+    // assign pixel in pixmap
+    int pixIndex = (imgWidth * imgY + imgX) * CHANNELS;
+
+    if (intersectObjIndex != -1)
+    {
+        Color finalColor = shade(scene, intersectObjIndex, intersectPt, rd, 0);
+
+        finalColor.clamp();
+
+        pixmap[pixIndex] = finalColor.redInt();
+        pixmap[pixIndex + 1] = finalColor.greenInt();
+        pixmap[pixIndex + 2] = finalColor.blueInt();
+    }
+    else
+    {
+        // assign to background color if no intersect
+        pixmap[pixIndex] = BACKGROUND_COLOR.redInt();
+        pixmap[pixIndex + 1] = BACKGROUND_COLOR.greenInt();
+        pixmap[pixIndex + 2] = BACKGROUND_COLOR.blueInt();
+    }
 }
 
 void castRay(

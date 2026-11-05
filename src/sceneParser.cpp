@@ -100,6 +100,8 @@ void parseScene(char *filename, Scene *scene)
                 float spec[3];
                 float reflection;
                 char filename[256];
+                float scale[3] = {1.0f, 1.0f, 1.0f};
+                float translation[3] = {0.0f, 0.0f, 0.0f};
 
                 do {
 
@@ -121,13 +123,27 @@ void parseScene(char *filename, Scene *scene)
                     {
                         fscanf(inFile, "%s ", filename);
                     }
+                    else if (str_eq(wkgStr, "scale:"))
+                    {
+                        fscanf(inFile, "%f %f %f ", &scale[0], &scale[1], &scale[2]);
+                    }
+                    else if (str_eq(wkgStr, "translate:"))
+                    {
+                        fscanf(inFile, "%f %f %f ", &translation[0], &translation[1], &translation[2]);
+                    }
                 } while (!str_eq(wkgStr, ";"));
                 
                 // create new material and add to scene
                 scene->materials.push_back(Material(Color(diff[0], diff[1], diff[2]), Color(spec[0], spec[1], spec[2]), reflection));
 
                 // parse the obj file and add vertices and triangles to scene object
-                parseObjFile(filename, scene->materials.size() - 1, scene->vertices, scene->triangles);
+                parseObjFile(
+                    filename,
+                    scene->materials.size() - 1,
+                    scale,
+                    translation,
+                    scene->vertices,
+                    scene->triangles);
 
             }
         }

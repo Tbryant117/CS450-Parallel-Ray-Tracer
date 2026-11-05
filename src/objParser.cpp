@@ -1,7 +1,13 @@
 #include "objParser.h"
 
 
-void parseObjFile(char *filename, int materialIndex, std::vector<float> &vertices, std::vector<Triangle> &triangles) {
+void parseObjFile(
+    char *filename,
+    int materialIndex,
+    const float *scale,
+    const float *translation,
+    std::vector<float> &vertices,
+    std::vector<Triangle> &triangles) {
 
     // open file
     FILE *inFile = fopen(filename, "r");
@@ -21,10 +27,9 @@ void parseObjFile(char *filename, int materialIndex, std::vector<float> &vertice
             // parse vertex and add to vertices vector
             sscanf(line, "v %f %f %f", &wkgVertex[0], &wkgVertex[1], &wkgVertex[2]);
 
-            // apply transformation to vertex if needed TODO: implement transformation
-            vertices.push_back(wkgVertex[0]);
-            vertices.push_back(wkgVertex[1]);
-            vertices.push_back(wkgVertex[2]);
+            vertices.push_back(wkgVertex[0] * scale[0] + translation[0]);
+            vertices.push_back(wkgVertex[1] * scale[1] + translation[1]);
+            vertices.push_back(wkgVertex[2] * scale[2] + translation[2]);
         }
         // otherwise check face
         else if (line[0] == 'f' && line[1] == ' ') {

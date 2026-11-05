@@ -63,4 +63,24 @@ bool str_eq(const char *s1, const char *s2);
 
 float *vertexAtIndex(Scene *scene, int index);
 
+static void renderPixel(
+    int imgX,
+    int imgY,
+    int imgWidth,
+    int imgHeight,
+    float viewWidth,
+    float viewHeight,
+    float *ro,
+    Scene *scene,
+    uint8_t *pixmap);
+
+static void renderImage(
+    int imgWidth,
+    int imgHeight,
+    float viewWidth,
+    float viewHeight,
+    float *ro,
+    Scene *scene,
+    uint8_t *pixmap);
+
 #endif
