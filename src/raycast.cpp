@@ -30,6 +30,11 @@ int main(int argc, char *argv[])
 
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
+    struct timeval start,end;
+    double elapsed;
+
+    // Start timer
+    gettimeofday(&start, NULL);
 
     renderImage(
         imgWidth,
@@ -39,6 +44,15 @@ int main(int argc, char *argv[])
         ro,
         scene,
         pixmap);
+        
+    // End timer
+    gettimeofday(&end, NULL);   
+    // Print out elapsed time
+    elapsed = ((end.tv_sec*1000000.0 + end.tv_usec) -
+              (start.tv_sec*1000000.0 + start.tv_usec)) / 1000000.00;
+    printf("Elapsed time: %.3f\n",elapsed);
+
+    
 
     // dump to ppm
     char filename_with_path[256];

@@ -12,6 +12,7 @@
 #include "ppm.h"
 #include "color.h"
 #include "sceneParser.h"
+#include <sys/time.h>
 
 #define MAX_OBJECTS 128
 #define SCENE_ORIGIN {0.0f, 0.0f, 0.0f}
