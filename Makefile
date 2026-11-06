@@ -1,6 +1,6 @@
 CC = g++
 DEBUG = -g
-CFLAGS = -Wall -c $(DEBUG)
+CFLAGS = -Wall -c -O3 $(DEBUG)
 LFLAGS = $(DEBUG)
 SRC_DIR = ./src
 BUILD_DIR = ./build
