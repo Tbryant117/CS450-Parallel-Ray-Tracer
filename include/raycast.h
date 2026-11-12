@@ -12,6 +12,7 @@
 #include "ppm.h"
 #include "color.h"
 #include "sceneParser.h"
+#include "BVH.h"
 #include <sys/time.h>
 
 #define MAX_OBJECTS 128

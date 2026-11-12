@@ -26,10 +26,10 @@ void AABB::includePoint(float *point) {
     calculateCenter();
 }
 
-void AABB::includeTri(Triangle *tri, std::vector<float> &vertices) {
-    includePoint(&vertices.at(tri->v0 * 3));
-    includePoint(&vertices.at(tri->v1 * 3));
-    includePoint(&vertices.at(tri->v2 * 3));
+void AABB::includeTri(Triangle *tri, std::vector<float> *vertices) {
+    includePoint(&vertices->at(tri->v0 * 3));
+    includePoint(&vertices->at(tri->v1 * 3));
+    includePoint(&vertices->at(tri->v2 * 3));
 }
 
 float AABB::calcSurfArea() {

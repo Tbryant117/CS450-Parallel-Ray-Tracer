@@ -25,7 +25,7 @@ class AABB {
         ~AABB();
 
         void includePoint(float *point);
-        void includeTri(Triangle *tri, std::vector<float> &vertices);
+        void includeTri(Triangle *tri, std::vector<float> *vertices);
         float calcSurfArea();
         float calcVolume();
 };
