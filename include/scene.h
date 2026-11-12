@@ -2,10 +2,37 @@
 #define SCENE_H
 #include <math.h>
 #include <stdio.h>
+#include <vector>
 #include "v3math.h"
 #include "color.h"
 #include "ppm.h"
-// #include "raycast.h"
+
+float intersectTriangle(float *rayOrigin, float *rayDirection, float *v0, float *v1, float *v2);
+void getTriangleNormal(float *dst, float *v0, float *v1, float *v2);
+
+
+class Triangle {
+    public:
+        int v0, v1, v2;
+        int materialIndex;
+
+        Triangle(int vert0, int vert1, int vert2, int matIndex) : v0(vert0), v1(vert1), v2(vert2), materialIndex(matIndex) { }
+};
+
+
+
+class Material
+{
+    public:
+        Color diff;
+        Color spec;
+        float reflection;
+
+        Material(const Color color_diff,
+                 const Color color_spec,
+                 const float reflect)
+            : diff(color_diff), spec(color_spec), reflection(reflect){ }
+};
 
 class Light
 {
@@ -57,159 +84,16 @@ public:
     void print();
 };
 
-class SceneObject
+class Scene
 {
-protected:
-    Color diff;
-    Color spec;
-    float reflection;
+    public:
+        float viewWidth, viewHeight;
+        std::vector<Light *> lights;
+        std::vector<Material> materials;
+        std::vector<float> vertices;
+        std::vector<Triangle> triangles;
 
-public:
-    SceneObject(const Color color_diff,
-                const Color color_spec,
-                const float reflect)
-        : diff(color_diff), spec(color_spec), reflection(reflect){ }
-
-    virtual ~SceneObject() {};
-
-    virtual Color getColor(float *intersectPt) = 0;
-    Color getSpec() { return spec; }
-
-    float reflectivity() const { return reflection; }
-
-    virtual float intersect(float *rayOrigin, float *rayDirection) = 0;
-    virtual void print() = 0;
-
-    virtual void getNormal(float *dst, float *pt) = 0;
+        Scene() : viewWidth(0.0f), viewHeight(0.0f) { }
 };
 
-class Sphere : public SceneObject
-{
-private:
-    float radius;
-    float center[3];
-    uint8_t *textureData;
-    ppmMetadata textureInfo;
-
-public:
-    Sphere(const Color diff,
-           const Color spec,
-           const float reflection,
-           const float *c,
-           float radius,
-           char *textureFilename)
-        : SceneObject(diff, spec, reflection), radius(radius)
-    {
-        center[0] = c[0];
-        center[1] = c[1];
-        center[2] = c[2];
-
-        
-        ppmRead(textureFilename, &textureData, &textureInfo);
-    }
-
-    Sphere(const Color diff,
-           const Color spec,
-           const float reflection,
-           const float *c,
-           float radius)
-        : SceneObject(diff, spec, reflection), radius(radius)
-    {
-        center[0] = c[0];
-        center[1] = c[1];
-        center[2] = c[2];
-    }
-
-    ~Sphere() {
-        free(textureData);
-    }
-
-    float getRadius() const { return radius; }
-
-    float *getCenter() { return center; }
-
-    void getNormal(float *dst, float *pt);
-
-    float intersect(float *rayOrigin, float *rayDirection);
-
-    Color getColor(float *intersectPt);
-
-    void print();
-};
-
-class Plane : public SceneObject
-{
-private:
-    float normal[3];
-    float position[3];
-
-public:
-    Plane(const Color diff,
-          const Color spec,
-          float reflection,
-          const float *pos,
-          const float *n)
-        : SceneObject(diff, spec, reflection)
-    {
-        position[0] = pos[0];
-        position[1] = pos[1];
-        position[2] = pos[2];
-
-        normal[0] = n[0];
-        normal[1] = n[1];
-        normal[2] = n[2];
-    }
-    ~Plane() {}
-
-    void getNormal(float *dst, float *pt);
-
-    float *getPosition() { return position; }
-
-    float intersect(float *rayOrigin, float *rayDirection);
-    void print();
-
-    Color getColor(float *intersectPt) { return diff; }
-};
-
-class Triangle : public SceneObject
-{
-private:
-    float v0[3];
-    float v1[3];
-    float v2[3];
-
-public:
-    Triangle(const Color diff,
-             const Color spec,
-             const float reflection,
-             const float *vert0,
-             const float *vert1,
-             const float *vert2)
-        : SceneObject(diff, spec, reflection)
-    {
-        v0[0] = vert0[0];
-        v0[1] = vert0[1];
-        v0[2] = vert0[2];
-
-        v1[0] = vert1[0];
-        v1[1] = vert1[1];
-        v1[2] = vert1[2];
-
-        v2[0] = vert2[0];
-        v2[1] = vert2[1];
-        v2[2] = vert2[2];
-    }
-
-    ~Triangle() {};
-
-    float *getV0() { return v0; }
-    float *getV1() { return v1; }
-    float *getV2() { return v2; }
-
-    float intersect(float *rayOrigin, float *rayDirection);
-    void getNormal(float *dst, float *pt);
-    Color getColor(float *intersectPt) { return diff; }
-
-    void print();
-};
 #endif

@@ -1,0 +1,5 @@
+img410scene
+camera width: 8 height: 6;
+light color: 10 10 10 radial_a2: 0 radial_a1: 0 radial_a0: 1 position: 0 3 -2;
+mesh c_diff: 0.2 0.8 1.0 c_spec: 1 1 1 reflection: 0.1 scale: 0.5 0.5 0.5 translate 0 -1 -4 filename: examples/teapot.obj ;
+end

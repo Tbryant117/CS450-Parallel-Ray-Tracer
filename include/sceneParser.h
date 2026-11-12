@@ -5,15 +5,10 @@
 #include <vector>
 #include "scene.h"
 #include <assert.h>
-
+#include "objParser.h"
 #define ID_STR "img410scene"
 
-void parseScene(
-    char *filename,
-    std::vector<SceneObject *> &sceneObjects,
-    std::vector<Light *> &lights,
-    float *viewWidth,
-    float *viewHeight);
+void parseScene(char *filename, Scene *scene);
 
 bool str_eq(const char *s1, const char *s2);
 
