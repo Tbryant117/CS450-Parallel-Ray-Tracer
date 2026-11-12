@@ -38,4 +38,8 @@ void v3_copy(float *dst, float *v);
 
 bool float_eq(float a, float b, float tolerance);
 
+void v3_max(float *dst, float *a, float *b);
+
+void v3_min(float *dst, float *a, float *b);
+
 #endif
