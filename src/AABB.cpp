@@ -24,6 +24,15 @@ void AABB::includePoint(float *point) {
     v3_max(max, max, point);
     v3_min(min, min, point);
     calculateCenter();
+    calculateDiag();
+}
+
+void AABB::includePoint(float x, float y, float z) {
+    float tempP[3] = {x, y, z};
+    v3_max(max, max, tempP);
+    v3_min(min, min, tempP);
+    calculateCenter();
+    calculateDiag();
 }
 
 void AABB::includeTri(Triangle *tri, std::vector<float> *vertices) {
@@ -33,12 +42,10 @@ void AABB::includeTri(Triangle *tri, std::vector<float> *vertices) {
 }
 
 float AABB::calcSurfArea() {
-    calculateDiag();
     return 2 * (diag[0] * diag[1] + diag[1] * diag[2] + diag[1] * diag[2]);
 }
 
 float AABB::calcVolume() {
-    calculateDiag();
     return diag[0] * diag[1] * diag[2];
 }
 
@@ -50,6 +57,10 @@ Static Methods
 // bound's center axis. For example, if a point is over the center x axis of the bounds,
 // its x value must be greater than the x value of the bound's center.
 // Axis values: [x: 0, y: 1, z: 2]
+float calcBoundsAxisSize(AABB &bounds, int axis) {
+    return bounds.max[axis] - bounds.min[axis];
+}
+
 bool vertexOverBoundsCenterAxis(float *vertex, AABB &bounds, int axis) {
     return vertex[axis] > bounds.center[axis];
 }

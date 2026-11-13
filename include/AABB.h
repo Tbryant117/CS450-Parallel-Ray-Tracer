@@ -25,11 +25,13 @@ class AABB {
         ~AABB();
 
         void includePoint(float *point);
+        void includePoint(float x, float y, float z);
         void includeTri(Triangle *tri, std::vector<float> *vertices);
         float calcSurfArea();
         float calcVolume();
 };
 
+float calcBoundsAxisSize(AABB &bounds, int axis);
 bool vertexOverBoundsCenterAxis(float *vertex, AABB &bounds, int axis);
 
 #endif

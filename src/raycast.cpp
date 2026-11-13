@@ -27,8 +27,9 @@ int main(int argc, char *argv[])
     
     // parse scene file
     parseScene(argv[3], scene);
-    
-    BVH *bvh_accel = new BVH(&scene->vertices, &scene->triangles);
+
+    // TODO
+    BVH *bvh_accel = new BVH(&scene->vertices, scene->triangles);
     delete bvh_accel;
 
     float viewWidth = scene->viewWidth;

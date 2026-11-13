@@ -20,12 +20,12 @@ class BVHTriangle {
 class BVHNode {
     public:
         AABB *bounds;
-        std::vector<BVHTriangle *> *triangles;
+        std::vector<BVHTriangle *> triangles;
         BVHNode *leftChild;
         BVHNode *rightChild;
 
         BVHNode();
-        BVHNode(AABB *bounds, std::vector<BVHTriangle *> *triangles);
+        BVHNode(AABB *bounds, std::vector<BVHTriangle *> &triangles);
         ~BVHNode();
 };
 
@@ -38,7 +38,7 @@ class BVH {
     public:
         int BVH_MAX_CONSTRUCTION_ITER = 10;
 
-        BVH(std::vector<float> *vertices, std::vector<Triangle> *triangles);
+        BVH(std::vector<float> *vertices, std::vector<Triangle> &triangles);
         ~BVH();
 };
 

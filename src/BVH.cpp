@@ -5,9 +5,9 @@ BVHTriangle Class
 */
 
 void BVHTriangle::calculateCentroid(std::vector<float> *vertices) {
-    float *v0 = &vertices->at(tri->v0 * 3);
-    float *v1 = &vertices->at(tri->v1 * 3);
-    float *v2 = &vertices->at(tri->v2 * 3);
+    float *v0 = &(vertices->at(tri->v0 * 3));
+    float *v1 = &(vertices->at(tri->v1 * 3));
+    float *v2 = &(vertices->at(tri->v2 * 3));
 
     centroid[0] = (v0[0] + v1[0] + v2[0]) / 3;
     centroid[1] = (v0[1] + v1[1] + v2[1]) / 3;
@@ -27,15 +27,18 @@ BVHNode Class
 
 BVHNode::BVHNode() {
     bounds = new AABB();
+    std::vector<BVHTriangle *> triangles{};
     leftChild = nullptr;
     rightChild = nullptr;
 }
 
-BVHNode::BVHNode(AABB *bounds, std::vector<BVHTriangle *> *triangles) {
+BVHNode::BVHNode(AABB *bounds, std::vector<BVHTriangle *> &triangles) {
     this->bounds = bounds;
     this->triangles = triangles;
     leftChild = nullptr;
     rightChild = nullptr;
+    printf("Creating new BVHNode with bounds from (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)\n",
+        bounds->min[0], bounds->min[1], bounds->min[2], bounds->max[0], bounds->max[1], bounds->max[2]);
 }
 
 BVHNode::~BVHNode() {
@@ -54,28 +57,31 @@ BVHNode::~BVHNode() {
 BVH Class
 */
 
-BVH::BVH(std::vector<float> *vertices, std::vector<Triangle> *triangles) {
+BVH::BVH(std::vector<float> *vertices, std::vector<Triangle> &triangles) {
     root = nullptr;
     
     if(vertices->size() == 0) {return;}
-
-    AABB *bounds = new AABB();
     
-    for(auto vertex : *vertices) {
-        bounds->includePoint(&vertex);
+    // Fit Bounds to Vertices
+    AABB *bounds = new AABB();
+    float x, y, z;
+    for(unsigned int vert_i = 0; vert_i < vertices->size(); vert_i += 3) {
+        x = vertices->at(vert_i);
+        y = vertices->at(vert_i + 1);
+        z = vertices->at(vert_i + 2);
+        bounds->includePoint(x, y, z);
     }
 
-    printf("Min Bounds: %.3f, %.3f, %.3f\n", bounds->min[0], bounds->min[1], bounds->min[2]);
-    printf("Max Bounds: %.3f, %.3f, %.3f\n", bounds->max[0], bounds->max[1], bounds->max[2]);
-
-    std::vector<BVHTriangle *> bvhtris;
     
-    for(auto triangle : *triangles) {
+    // Create BVHT array
+    std::vector<BVHTriangle *> bvhtris;
+    for(auto& triangle : triangles) {
         BVHTriangle *newtri = new BVHTriangle(&triangle, vertices);
         bvhtris.push_back(newtri);
     }
     
-    root = new BVHNode(bounds, &bvhtris);
+    // Create tree split
+    root = new BVHNode(bounds, bvhtris);
     splitNode(*root, 0, vertices);
 }
 
@@ -84,19 +90,42 @@ BVH::~BVH() {
 }
 
 void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
-    if(vertices->size() == 0) {printf("No vertices\n"); return;}
     if(depth == BVH_MAX_CONSTRUCTION_ITER) { return; }
     
     node.leftChild = new BVHNode();
     node.rightChild = new BVHNode();
+
+    // Calculate axis to separate Bounding Box over
+    float s_xaxis = calcBoundsAxisSize(*node.bounds, 0);
+    float s_yaxis = calcBoundsAxisSize(*node.bounds, 1);
+    float s_zaxis = calcBoundsAxisSize(*node.bounds, 2);
+    int axis = s_xaxis > std::fmax(s_yaxis, s_zaxis) ? 0 : s_yaxis > s_zaxis ? 1 : 2;
     
-    for(auto triangle : *node.triangles) {
-        bool boundRight = vertexOverBoundsCenterAxis(triangle->centroid, *node.bounds, 0);
+    for(auto triangle : node.triangles) {
+        bool boundRight = vertexOverBoundsCenterAxis(triangle->centroid, *node.bounds, axis);
         BVHNode *child = boundRight ? node.rightChild : node.leftChild;
-        child->triangles->push_back(triangle);
+        child->triangles.push_back(triangle);
         child->bounds->includeTri(triangle->tri, vertices);
     }
     
-    splitNode(*node.leftChild, depth + 1, vertices);
-    splitNode(*node.rightChild, depth + 1, vertices);
+    if(node.leftChild->triangles.size() >= 1) {
+        splitNode(*node.leftChild, depth + 1, vertices);
+
+        printf("Creating new Left Child BVHNode with bounds from (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)\n",
+            node.leftChild->bounds->min[0], node.leftChild->bounds->min[1], node.leftChild->bounds->min[2],
+            node.leftChild->bounds->max[0], node.leftChild->bounds->max[1], node.leftChild->bounds->max[2]);
+    } else {
+        return;
+    }
+
+    if(node.rightChild->triangles.size() >= 1) {
+        splitNode(*node.rightChild, depth + 1, vertices);
+        
+        printf("Creating new Right Child BVHNode with bounds from (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)\n",
+            node.rightChild->bounds->min[0], node.rightChild->bounds->min[1], node.rightChild->bounds->min[2],
+            node.rightChild->bounds->max[0], node.rightChild->bounds->max[1], node.rightChild->bounds->max[2]);
+    
+    } else {
+        return;
+    }
 }
