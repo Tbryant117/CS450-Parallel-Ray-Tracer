@@ -30,6 +30,7 @@ int main(int argc, char *argv[])
 
     // TODO
     BVH *bvh_accel = new BVH(&scene->vertices, scene->triangles);
+    bvh_accel->printTree();
     delete bvh_accel;
 
     float viewWidth = scene->viewWidth;

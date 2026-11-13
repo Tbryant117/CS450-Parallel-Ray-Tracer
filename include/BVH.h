@@ -3,6 +3,7 @@
 
 #include <vector>
 #include <stdio.h>
+#include <string>
 #include "AABB.h"
 #include "scene.h"
 
@@ -29,17 +30,20 @@ class BVHNode {
         ~BVHNode();
 };
 
+int calcDepth(BVHNode *node);
+
 class BVH {
     private:
         BVHNode *root;
 
         void splitNode(BVHNode &node, int depth, std::vector<float> *vertices);
-
     public:
-        int BVH_MAX_CONSTRUCTION_ITER = 10;
+        int BVH_MAX_CONSTRUCTION_ITER = 3;
 
         BVH(std::vector<float> *vertices, std::vector<Triangle> &triangles);
         ~BVH();
+
+        void printTree();
 };
 
 #endif

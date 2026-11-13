@@ -41,26 +41,26 @@ void AABB::includeTri(Triangle *tri, std::vector<float> *vertices) {
     includePoint(&vertices->at(tri->v2 * 3));
 }
 
-float AABB::calcSurfArea() {
-    return 2 * (diag[0] * diag[1] + diag[1] * diag[2] + diag[1] * diag[2]);
-}
-
-float AABB::calcVolume() {
-    return diag[0] * diag[1] * diag[2];
-}
-
 /*
 Static Methods
 */
 
-// Function checks to see if a vertex falls on the positive side of a
-// bound's center axis. For example, if a point is over the center x axis of the bounds,
-// its x value must be greater than the x value of the bound's center.
-// Axis values: [x: 0, y: 1, z: 2]
+float calcSurfArea(AABB &bounds) {
+    return 2 * (bounds.diag[0] * bounds.diag[1] + bounds.diag[1] * bounds.diag[2] + bounds.diag[1] * bounds.diag[2]);
+}
+
+float calcVolume(AABB &bounds) {
+    return bounds.diag[0] * bounds.diag[1] * bounds.diag[2];
+}
+
 float calcBoundsAxisSize(AABB &bounds, int axis) {
     return bounds.max[axis] - bounds.min[axis];
 }
 
+// Checks to see if a vertex falls on the positive side of a bound's center
+// axis. For example, if a point is over the center x axis of the bounds,
+// its x value must be greater than the x value of the bound's center.
+// Axis values: [x: 0, y: 1, z: 2]
 bool vertexOverBoundsCenterAxis(float *vertex, AABB &bounds, int axis) {
     return vertex[axis] > bounds.center[axis];
 }

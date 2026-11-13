@@ -53,6 +53,11 @@ BVHNode::~BVHNode() {
     delete bounds;
 }
 
+int calcDepth(BVHNode *node) {
+    if(node == nullptr) {return 0;}
+    return 1 + std::max(calcDepth(node->leftChild), calcDepth(node->rightChild));
+}
+
 /*
 BVH Class
 */
@@ -110,22 +115,40 @@ void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
     
     if(node.leftChild->triangles.size() >= 1) {
         splitNode(*node.leftChild, depth + 1, vertices);
-
-        printf("Creating new Left Child BVHNode with bounds from (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)\n",
-            node.leftChild->bounds->min[0], node.leftChild->bounds->min[1], node.leftChild->bounds->min[2],
-            node.leftChild->bounds->max[0], node.leftChild->bounds->max[1], node.leftChild->bounds->max[2]);
     } else {
         return;
     }
 
     if(node.rightChild->triangles.size() >= 1) {
         splitNode(*node.rightChild, depth + 1, vertices);
-        
-        printf("Creating new Right Child BVHNode with bounds from (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)\n",
-            node.rightChild->bounds->min[0], node.rightChild->bounds->min[1], node.rightChild->bounds->min[2],
-            node.rightChild->bounds->max[0], node.rightChild->bounds->max[1], node.rightChild->bounds->max[2]);
-    
     } else {
         return;
     }
+}
+
+void printInOrderTraversal(BVHNode *currNode, const std::string &prefix, bool isRight, bool isLeft) {
+    if(currNode == nullptr) {return;}
+    printInOrderTraversal(currNode->leftChild, prefix + (isLeft ? "                      " : "|                     "), false, true);
+
+    printf("%s", prefix.c_str());
+    printf("---{%-+4.2f,%-+4.2f,%-+4.2f}-{%-+4.2f,%-+4.2f,%-+4.2f}\n",
+        currNode->bounds->min[0], currNode->bounds->min[1], currNode->bounds->min[2],
+        currNode->bounds->max[0], currNode->bounds->max[1], currNode->bounds->max[2]);
+    
+    printInOrderTraversal(currNode->rightChild, prefix + (isRight ? "                      " : "|                     "), true, false);
+}
+
+void BVH::printTree() {
+    if(root == nullptr) {
+        printf("Root of BVH tree is null, cannot print\n");
+    }
+
+    std::string prefix = "                          ";
+    printInOrderTraversal(root->leftChild, prefix, false, true);
+    printf("ROOT---{%-+4.2f,%-+4.2f,%-+4.2f}-{%-+4.2f,%-+4.2f,%-+4.2f}\n",
+        root->bounds->min[0], root->bounds->min[1], root->bounds->min[2],
+        root->bounds->max[0], root->bounds->max[1], root->bounds->max[2]);
+    printInOrderTraversal(root->rightChild, prefix, true, false);
+
+
 }
