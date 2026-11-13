@@ -37,8 +37,6 @@ BVHNode::BVHNode(AABB *bounds, std::vector<BVHTriangle *> &triangles) {
     this->triangles = triangles;
     leftChild = nullptr;
     rightChild = nullptr;
-    printf("Creating new BVHNode with bounds from (%.3f, %.3f, %.3f) to (%.3f, %.3f, %.3f)\n",
-        bounds->min[0], bounds->min[1], bounds->min[2], bounds->max[0], bounds->max[1], bounds->max[2]);
 }
 
 BVHNode::~BVHNode() {
@@ -95,7 +93,10 @@ BVH::~BVH() {
 }
 
 void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
-    if(depth == BVH_MAX_CONSTRUCTION_ITER) { return; }
+    // evaluate for heuristics (TODO) and escape
+    if(depth == BVH_MAX_CONSTRUCTION_ITER || (unsigned int)node.triangles.size() <= BVH_MIN_TRI_IN_BOUNDS) {
+        return;
+    }
     
     node.leftChild = new BVHNode();
     node.rightChild = new BVHNode();
@@ -112,18 +113,9 @@ void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
         child->triangles.push_back(triangle);
         child->bounds->includeTri(triangle->tri, vertices);
     }
-    
-    if(node.leftChild->triangles.size() >= 1) {
-        splitNode(*node.leftChild, depth + 1, vertices);
-    } else {
-        return;
-    }
 
-    if(node.rightChild->triangles.size() >= 1) {
-        splitNode(*node.rightChild, depth + 1, vertices);
-    } else {
-        return;
-    }
+    splitNode(*node.leftChild, depth + 1, vertices);
+    splitNode(*node.rightChild, depth + 1, vertices);
 }
 
 void printInOrderTraversal(BVHNode *currNode, const std::string &prefix, bool isRight, bool isLeft) {

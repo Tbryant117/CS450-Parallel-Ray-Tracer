@@ -7,6 +7,10 @@
 #include "AABB.h"
 #include "scene.h"
 
+/*
+Wrapper Class for Triangle data, used for calculating the centroid
+of each triangle, used for BVH splitting
+*/
 class BVHTriangle {
     private:
         void calculateCentroid(std::vector<float> *vertices);
@@ -18,6 +22,9 @@ class BVHTriangle {
         ~BVHTriangle();
 };
 
+/*
+Node class for the BVH tree
+*/
 class BVHNode {
     public:
         AABB *bounds;
@@ -31,14 +38,20 @@ class BVHNode {
 };
 
 int calcDepth(BVHNode *node);
+float nodeCost(BVHNode *node);
 
+/*
+BVH class handling tree structure of BVHNode
+Note: BVH is created on object creation, this may be changed in the future
+*/
 class BVH {
     private:
         BVHNode *root;
 
         void splitNode(BVHNode &node, int depth, std::vector<float> *vertices);
     public:
-        int BVH_MAX_CONSTRUCTION_ITER = 3;
+        int BVH_MAX_CONSTRUCTION_ITER = 5;
+        unsigned int BVH_MIN_TRI_IN_BOUNDS = 20;
 
         BVH(std::vector<float> *vertices, std::vector<Triangle> &triangles);
         ~BVH();
