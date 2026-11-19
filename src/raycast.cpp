@@ -29,9 +29,8 @@ int main(int argc, char *argv[])
     parseScene(argv[3], scene);
 
     // TODO
-    BVH *bvh_accel = new BVH(&scene->vertices, scene->triangles);
-    bvh_accel->printTree();
-    delete bvh_accel;
+    BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
+    bvhTree->printTree();
 
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
@@ -48,6 +47,7 @@ int main(int argc, char *argv[])
         viewHeight,
         ro,
         scene,
+        bvhTree,
         pixmap);
         
     // End timer
@@ -94,6 +94,7 @@ static void renderImage(
     float viewHeight,
     float *ro,
     Scene *scene,
+    BVH *bvhTree,
     uint8_t *pixmap)
 {
     for (int imgY = 0; imgY < imgHeight; imgY++)
@@ -109,6 +110,7 @@ static void renderImage(
                 viewHeight,
                 ro,
                 scene,
+                bvhTree,
                 pixmap);
         }
     }
@@ -123,6 +125,7 @@ static void renderPixel(
     float viewHeight,
     float *ro,
     Scene *scene,
+    BVH *bvhTree,
     uint8_t *pixmap)
 {
     const float pixelOffsetX = viewWidth / (2.0f * imgWidth);
@@ -140,7 +143,7 @@ static void renderPixel(
     v3_normalize(rd, rd);
 
     // calc intersection(s)
-    castRay(ro, rd, scene, &intersectObjIndex, &minT);
+    castRay(ro, rd, scene, bvhTree, &intersectObjIndex, &minT);
 
     float intersectPt[3];
     v3_copy(intersectPt, rd);
@@ -174,11 +177,20 @@ void castRay(
     float *ro,
     float *rd,
     Scene *scene,
+    BVH *bvhTree,
     int *intersectObjIndex,
     float *t)
 {
     *t = INFINITY;
 
+    // loop while not at leaf node
+    while() {
+    // check for intersect with left and right child of BVH tree
+
+    }
+
+    
+    /*
     for (int i = 0; i < scene->triangles.size(); i++)
     {
         float wkgT = intersectTriangle(
@@ -193,7 +205,8 @@ void castRay(
             *t = wkgT;
             *intersectObjIndex = i;
         }
-    }
+    }*/
+
 }
 
 bool checkShadow(
