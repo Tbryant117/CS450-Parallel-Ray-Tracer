@@ -32,6 +32,8 @@ int main(int argc, char *argv[])
     BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
     bvhTree->printTree();
 
+    scene->bvhTree = bvhTree;
+
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
     struct timeval start,end;
@@ -47,7 +49,6 @@ int main(int argc, char *argv[])
         viewHeight,
         ro,
         scene,
-        bvhTree,
         pixmap);
         
     // End timer
@@ -80,6 +81,7 @@ int main(int argc, char *argv[])
         delete light;
     }
 
+    delete scene->bvhTree;
     scene->triangles.clear();
     scene->lights.clear();
     delete scene;
@@ -94,7 +96,6 @@ static void renderImage(
     float viewHeight,
     float *ro,
     Scene *scene,
-    BVH *bvhTree,
     uint8_t *pixmap)
 {
     for (int imgY = 0; imgY < imgHeight; imgY++)
@@ -110,7 +111,6 @@ static void renderImage(
                 viewHeight,
                 ro,
                 scene,
-                bvhTree,
                 pixmap);
         }
     }
@@ -125,7 +125,6 @@ static void renderPixel(
     float viewHeight,
     float *ro,
     Scene *scene,
-    BVH *bvhTree,
     uint8_t *pixmap)
 {
     const float pixelOffsetX = viewWidth / (2.0f * imgWidth);
@@ -143,7 +142,7 @@ static void renderPixel(
     v3_normalize(rd, rd);
 
     // calc intersection(s)
-    castRay(ro, rd, scene, bvhTree, &intersectObjIndex, &minT);
+    castRay(ro, rd, scene, &intersectObjIndex, &minT);
 
     float intersectPt[3];
     v3_copy(intersectPt, rd);
@@ -177,36 +176,10 @@ void castRay(
     float *ro,
     float *rd,
     Scene *scene,
-    BVH *bvhTree,
     int *intersectObjIndex,
     float *t)
 {
-    *t = INFINITY;
-
-    // loop while not at leaf node
-    while() {
-    // check for intersect with left and right child of BVH tree
-
-    }
-
-    
-    /*
-    for (int i = 0; i < scene->triangles.size(); i++)
-    {
-        float wkgT = intersectTriangle(
-            ro, rd, 
-            vertexAtIndex(scene, scene->triangles[i].v0), 
-            vertexAtIndex(scene, scene->triangles[i].v1), 
-            vertexAtIndex(scene, scene->triangles[i].v2));
-
-        // check if minimum was updated
-        if (wkgT > 0 && wkgT < *t)
-        {
-            *t = wkgT;
-            *intersectObjIndex = i;
-        }
-    }*/
-
+    scene->bvhTree->closestHit(ro, rd, t, intersectObjIndex);
 }
 
 bool checkShadow(
@@ -216,26 +189,7 @@ bool checkShadow(
     float *lightVec,
     float lightDistance)
 {
-    for (int i = 0; i < scene->triangles.size(); i++)
-    {
-        if (i != intersectObjIndex)
-        {
-            float wkgT = intersectTriangle(
-                intersectPt, lightVec, 
-                vertexAtIndex(scene, scene->triangles[i].v0), 
-                vertexAtIndex(scene, scene->triangles[i].v1), 
-                vertexAtIndex(scene, scene->triangles[i].v2));
-
-            // Check if in shadow
-            if (wkgT < lightDistance && wkgT > 0)
-            {
-                // done once object is found b/w intersect & light
-                return true;
-            }
-        }
-    }
-
-    return false;
+    return scene->bvhTree->anyHit(intersectPt, lightVec, lightDistance, intersectObjIndex);
 }
 
 Color directShade(

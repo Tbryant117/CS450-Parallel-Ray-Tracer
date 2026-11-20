@@ -105,14 +105,7 @@ void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
     node.leftChild = new BVHNode();
     node.rightChild = new BVHNode();
 
-    if (node.leftChild->triangles.empty() || node.rightChild->triangles.empty()) {
-        // split failed, undo it and keep node as leaf
-        delete node.leftChild;
-        delete node.rightChild;
-        node.leftChild = nullptr;
-        node.rightChild =nullptr;
-        return;
-    }
+    
 
     // Calculate axis to separate Bounding Box over
     float s_xaxis = calcBoundsAxisSize(*node.bounds, 0);
@@ -125,6 +118,14 @@ void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
         BVHNode *child = boundRight ? node.rightChild : node.leftChild;
         child->triangles.push_back(triangle);
         child->bounds->includeTri(triangle->tri, vertices);
+    }
+    if (node.leftChild->triangles.empty() || node.rightChild->triangles.empty()) {
+        // split failed, undo it and keep node as leaf
+        delete node.leftChild;
+        delete node.rightChild;
+        node.leftChild = nullptr;
+        node.rightChild =nullptr;
+        return;
     }
 
     std::vector<BVHTriangle *>().swap(node.triangles);
