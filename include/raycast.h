@@ -51,7 +51,6 @@ void castRay(
     float *ro,
     float *rd,
     Scene *scene,
-    BVH *bvhTree,
     int *intersectObjIndex,
     float *t);
 
@@ -75,7 +74,6 @@ static void renderPixel(
     float viewHeight,
     float *ro,
     Scene *scene,
-    BVH *bvhTree,
     uint8_t *pixmap);
 
 static void renderImage(
@@ -85,7 +83,6 @@ static void renderImage(
     float viewHeight,
     float *ro,
     Scene *scene,
-    BVH *bvhTree,
     uint8_t *pixmap);
 
 #endif

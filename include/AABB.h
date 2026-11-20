@@ -27,6 +27,7 @@ class AABB {
         void includePoint(float *point);
         void includePoint(float x, float y, float z);
         void includeTri(Triangle *tri, std::vector<float> *vertices);
+        
 };
 
 float calcSurfArea(AABB &bounds);

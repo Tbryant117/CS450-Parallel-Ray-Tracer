@@ -7,9 +7,11 @@
 #include "color.h"
 #include "ppm.h"
 
+
 float intersectTriangle(float *rayOrigin, float *rayDirection, float *v0, float *v1, float *v2);
 void getTriangleNormal(float *dst, float *v0, float *v1, float *v2);
 
+class BVH;
 
 class Triangle {
     public:
@@ -92,8 +94,9 @@ class Scene
         std::vector<Material> materials;
         std::vector<float> vertices;
         std::vector<Triangle> triangles;
+        BVH *bvhTree;
 
-        Scene() : viewWidth(0.0f), viewHeight(0.0f) { }
+        Scene() : viewWidth(0.0f), viewHeight(0.0f), bvhTree(NULL){ }
 };
 
 #endif
