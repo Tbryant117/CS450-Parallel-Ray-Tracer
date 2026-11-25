@@ -1,61 +1,9 @@
 #include "BVH.h"
 
-/*
-BVHTriangle Class
-*/
-
-void BVHTriangle::calculateCentroid(std::vector<float> *vertices) {
-    float *v0 = &(vertices->at(tri->v0 * 3));
-    float *v1 = &(vertices->at(tri->v1 * 3));
-    float *v2 = &(vertices->at(tri->v2 * 3));
-
-    centroid[0] = (v0[0] + v1[0] + v2[0]) / 3;
-    centroid[1] = (v0[1] + v1[1] + v2[1]) / 3;
-    centroid[2] = (v0[2] + v1[2] + v2[2]) / 3;
-}
-
-BVHTriangle::BVHTriangle(Triangle *n_tri, std::vector<float> *vertices, int idx) {
-    tri = n_tri;
-    index = idx;
-
-    calculateCentroid(vertices);
-}
-
-BVHTriangle::~BVHTriangle() {}
-
-/*
-BVHNode Class
-*/
-
-BVHNode::BVHNode() {
-    bounds = new AABB();
-    std::vector<BVHTriangle *> triangles{};
-    leftChild = nullptr;
-    rightChild = nullptr;
-}
-
-BVHNode::BVHNode(AABB *bounds, std::vector<BVHTriangle *> &triangles) {
-    this->bounds = bounds;
-    this->triangles = triangles;
-    leftChild = nullptr;
-    rightChild = nullptr;
-}
-
-BVHNode::~BVHNode() {
-    if(leftChild != nullptr) {
-        delete leftChild;
-    }
-
-    if(rightChild != nullptr) {
-        delete rightChild;
-    }
-
-    delete bounds;
-}
-
-int calcDepth(BVHNode *node) {
-    if(node == nullptr) {return 0;}
-    return 1 + std::max(calcDepth(node->leftChild), calcDepth(node->rightChild));
+void updateCentroid(BVHTriangle *data) {
+    data->centroid[0] = (data->bounds.min[0] + data->bounds.max[0]) / 2;
+    data->centroid[1] = (data->bounds.min[1] + data->bounds.max[1]) / 2;
+    data->centroid[2] = (data->bounds.min[2] + data->bounds.max[2]) / 2;
 }
 
 /*
@@ -63,106 +11,183 @@ BVH Class
 */
 
 BVH::BVH(std::vector<float> *verts, std::vector<Triangle> &triangles) {
-    root = nullptr;
-    vertices = verts;
-    
-    if(verts->size() == 0) {return;}
-    
-    // Fit Bounds to Vertices
-    AABB *bounds = new AABB();
-    float x, y, z;
-    for(unsigned int vert_i = 0; vert_i < verts->size(); vert_i += 3) {
-        x = verts->at(vert_i);
-        y = verts->at(vert_i + 1);
-        z = verts->at(vert_i + 2);
-        bounds->includePoint(x, y, z);
-    }
+    if(verts->size() == 0 || triangles.size() == 0) {return;}
 
-    
-    // Create BVHT array
-    for(unsigned int i = 0; i < triangles.size(); i++) {
-        bvhTriangles.push_back(new BVHTriangle(&(triangles[i]), verts, i));
+    this->vertices = verts;
+
+    nodes.reserve(std::pow(2, BVH_MAX_CONSTRUCTION_ITER));
+
+    // Add root node
+    nodes.push_back(BVHNode{});
+    BVHNode *root = &nodes[0];
+    root->triangleIndex = 0;
+
+    // Generate BVHTriangle vector and fill root bounds
+    float *p0, *p1, *p2;
+    unsigned int currIndex = 0;
+    for(auto &tri : triangles) {
+        bvhTriangles.push_back(BVHTriangle{});
+        BVHTriangle *currTri = &bvhTriangles[currIndex];
+        currTri->index = currIndex;
+        currTri->tri = &tri;
+
+        p0 = vertexAtIndex(tri.v0);
+        p1 = vertexAtIndex(tri.v1);
+        p2 = vertexAtIndex(tri.v2);
+        
+        currTri->bounds.includePoint(p0);
+        currTri->bounds.includePoint(p1);
+        currTri->bounds.includePoint(p2);
+        
+        root->bounds.includeBounds(currTri->bounds);
+        
+        updateCentroid(currTri);
+
+        root->numTriangles++;
+        currIndex++;
     }
     
-    // Create tree split
-    root = new BVHNode(bounds, bvhTriangles);
-    splitNode(*root, 0, verts);
+    // Recursive loop
+    if(root->numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
+        // splitNodeRecursive(0, 0);
+        splitNodeIter();
+    }
 }
 
-BVH::~BVH() {
-    delete root;
-    for(auto tri : bvhTriangles) {
-        delete tri;
+void BVH::splitNodeIter() {
+    std::stack<uint32_t> wkgStack;
+    uint32_t node_i;
+    BVHNode *node;
+
+    wkgStack.push(0);
+    
+    while(wkgStack.size() != 0) {
+        node_i = wkgStack.top();
+        wkgStack.pop();
+
+        node = &nodes[node_i];
+
+        BVHNode leftChild, rightChild;
+    
+        leftChild.triangleIndex = node->triangleIndex;
+        rightChild.triangleIndex = node->triangleIndex;
+    
+        BVHSplitInfo splitInfo = determineSplit(*node);
+    
+        for(uint32_t prim_i = node->triangleIndex; prim_i < node->triangleIndex + node->numTriangles; prim_i++) {
+            bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
+            BVHNode *child = boundLeft ? &leftChild : &rightChild;
+            child->bounds.includeBounds(bvhTriangles[prim_i].bounds);
+            child->numTriangles++;
+
+            if(boundLeft) {
+                uint32_t swap_i = child->triangleIndex + child->numTriangles - 1;
+                std::iter_swap(bvhTriangles.begin() + prim_i, bvhTriangles.begin() + swap_i);
+                rightChild.triangleIndex++;
+            }
+        }
+
+        if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
+            uint32_t nextIndex = nodes.size();
+            node->childIndex = nextIndex;
+            nodes.push_back(leftChild);
+            nodes.push_back(rightChild);
+            wkgStack.push(nextIndex + 1);
+            wkgStack.push(nextIndex);
+        }
     }
 }
 
-void BVH::splitNode(BVHNode &node, int depth, std::vector<float> *vertices) {
+void BVH::splitNodeRecursive(unsigned int node_i, unsigned int depth) {
     // evaluate for heuristics (TODO) and escape
-    if(depth == BVH_MAX_CONSTRUCTION_ITER || (unsigned int)node.triangles.size() <= BVH_MIN_TRI_IN_BOUNDS) {
+    if(depth == BVH_MAX_CONSTRUCTION_ITER) {
         return;
     }
 
-    node.leftChild = new BVHNode();
-    node.rightChild = new BVHNode();
+    BVHNode *node = &nodes[node_i];
 
+    BVHNode leftChild, rightChild;
     
+    leftChild.triangleIndex = node->triangleIndex;
+    rightChild.triangleIndex = node->triangleIndex;
+    
+    BVHSplitInfo splitInfo = determineSplit(*node);
+    
+    for(uint32_t prim_i = node->triangleIndex; prim_i < node->triangleIndex + node->numTriangles; prim_i++) {
+        bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
+        BVHNode *child = boundLeft ? &leftChild : &rightChild;
+        child->bounds.includeBounds(bvhTriangles[prim_i].bounds);
+        child->numTriangles++;
 
-    // Calculate axis to separate Bounding Box over
-    float s_xaxis = calcBoundsAxisSize(*node.bounds, 0);
-    float s_yaxis = calcBoundsAxisSize(*node.bounds, 1);
-    float s_zaxis = calcBoundsAxisSize(*node.bounds, 2);
-    int axis = s_xaxis > std::fmax(s_yaxis, s_zaxis) ? 0 : s_yaxis > s_zaxis ? 1 : 2;
-    
-    for(auto triangle : node.triangles) {
-        bool boundRight = vertexOverBoundsCenterAxis(triangle->centroid, *node.bounds, axis);
-        BVHNode *child = boundRight ? node.rightChild : node.leftChild;
-        child->triangles.push_back(triangle);
-        child->bounds->includeTri(triangle->tri, vertices);
-    }
-    if (node.leftChild->triangles.empty() || node.rightChild->triangles.empty()) {
-        // split failed, undo it and keep node as leaf
-        delete node.leftChild;
-        delete node.rightChild;
-        node.leftChild = nullptr;
-        node.rightChild =nullptr;
-        return;
+        if(boundLeft) {
+            uint32_t swap_i = child->triangleIndex + child->numTriangles - 1;
+            std::iter_swap(bvhTriangles.begin() + prim_i, bvhTriangles.begin() + swap_i);
+            rightChild.triangleIndex++;
+        }
     }
 
-    std::vector<BVHTriangle *>().swap(node.triangles);
-
-    splitNode(*node.leftChild, depth + 1, vertices);
-    splitNode(*node.rightChild, depth + 1, vertices);
+    if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
+        uint32_t nextIndex = nodes.size();
+        node->childIndex = nextIndex;
+        nodes.push_back(leftChild);
+        nodes.push_back(rightChild);
+        splitNodeRecursive(nextIndex, depth + 1);
+        splitNodeRecursive(nextIndex + 1, depth + 1);
+    }
 }
 
-void printInOrderTraversal(BVHNode *currNode, const std::string &prefix, bool isRight, bool isLeft) {
-    if(currNode == nullptr) {return;}
-    printInOrderTraversal(currNode->leftChild, prefix + (isLeft ? "                      " : "|                     "), false, true);
+BVH::BVHSplitInfo BVH::determineSplit(BVHNode &node) {
+    float x = node.bounds.axisSize(0);
+    float y = node.bounds.axisSize(1);
+    float z = node.bounds.axisSize(2);
+    unsigned int axis = x > std::fmax(y, z) ? 0 : y > z ? 1 : 2;
+
+    float value = (node.bounds.min[axis] + node.bounds.max[axis]) / 2;
+
+    return BVHSplitInfo{axis, value};
+}
+
+void BVH::printInOrderTraversal(uint32_t currentNode_i, const std::string &prefix, bool isRight, bool isLeft) {
+    BVHNode &node = nodes[currentNode_i];
+    
+    uint32_t leftChild_i = node.childIndex, rightChild_i = node.childIndex + 1;
+    
+    if(node.childIndex != 0) {
+        printInOrderTraversal(leftChild_i, prefix + (isLeft ? "          " : "|         "), false, true);
+    }
 
     printf("%s", prefix.c_str());
-    printf("---{%-+4.2f,%-+4.2f,%-+4.2f}-{%-+4.2f,%-+4.2f,%-+4.2f}\n",
-        currNode->bounds->min[0], currNode->bounds->min[1], currNode->bounds->min[2],
-        currNode->bounds->max[0], currNode->bounds->max[1], currNode->bounds->max[2]);
+    printf("---{Tris: %-7u}\n", node.numTriangles);
     
-    printInOrderTraversal(currNode->rightChild, prefix + (isRight ? "                      " : "|                     "), true, false);
+    if(node.childIndex != 0) {
+        printInOrderTraversal(rightChild_i, prefix + (isRight ? "          " : "|         "), true, false);
+    }
 }
 
 void BVH::printTree() {
-    if(root == nullptr) {
+    if(nodes.size() == 0) {
         printf("Root of BVH tree is null, cannot print\n");
         return;
     }
 
-    std::string prefix = "                          ";
-    printInOrderTraversal(root->leftChild, prefix, false, true);
-    printf("ROOT---{%-+4.2f,%-+4.2f,%-+4.2f}-{%-+4.2f,%-+4.2f,%-+4.2f}\n",
-        root->bounds->min[0], root->bounds->min[1], root->bounds->min[2],
-        root->bounds->max[0], root->bounds->max[1], root->bounds->max[2]);
-    printInOrderTraversal(root->rightChild, prefix, true, false);
+    std::string prefix = "              ";
+    
+    BVHNode &root = nodes[0];
+
+    if(root.childIndex != 0) {
+        printInOrderTraversal(root.childIndex, prefix, false, true);
+    }
+
+    printf("ROOT---{Tris: %-7u}\n", root.numTriangles);
+
+    if(root.childIndex != 0) {
+        printInOrderTraversal(root.childIndex + 1, prefix, true, false);
+    }
 }
 
 void BVH::closestHit(float *ro, float *rd, float *t, int *triIndex) {
     // guard against traversing null tree
-    if(root == nullptr) {
+    if(nodes.size() == 0) {
         *t = INFINITY; 
         *triIndex = -1; 
         return; 
@@ -178,7 +203,7 @@ void BVH::closestHit(float *ro, float *rd, float *t, int *triIndex) {
     float rdInverse[3] = {1 / rd[0], 1 / rd[1], 1 / rd[2]};
 
     // push root on to stack
-    wkgStack.push(root);
+    wkgStack.push(&nodes[0]);
 
     
     while (wkgStack.size() != 0) {
@@ -187,19 +212,19 @@ void BVH::closestHit(float *ro, float *rd, float *t, int *triIndex) {
 
         // check each axis of AABB
         if (rd[0] >= 0) {
-            tMin[0] = ((wkgNode->bounds->min)[0] - ro[0]) * rdInverse[0];
-            tMax[0] = ((wkgNode->bounds->max)[0] - ro[0]) * rdInverse[0];
+            tMin[0] = ((wkgNode->bounds.min)[0] - ro[0]) * rdInverse[0];
+            tMax[0] = ((wkgNode->bounds.max)[0] - ro[0]) * rdInverse[0];
         } else {
-            tMin[0] = ((wkgNode->bounds->max)[0] - ro[0]) * rdInverse[0];
-            tMax[0] = ((wkgNode->bounds->min)[0] - ro[0]) * rdInverse[0];
+            tMin[0] = ((wkgNode->bounds.max)[0] - ro[0]) * rdInverse[0];
+            tMax[0] = ((wkgNode->bounds.min)[0] - ro[0]) * rdInverse[0];
         }
 
         if (rd[1] >= 0) {
-            tMin[1] = ((wkgNode->bounds->min)[1] - ro[1]) * rdInverse[1];
-            tMax[1] = ((wkgNode->bounds->max)[1] - ro[1]) * rdInverse[1];
+            tMin[1] = ((wkgNode->bounds.min)[1] - ro[1]) * rdInverse[1];
+            tMax[1] = ((wkgNode->bounds.max)[1] - ro[1]) * rdInverse[1];
         } else {
-            tMin[1] = ((wkgNode->bounds->max)[1] - ro[1]) * rdInverse[1];
-            tMax[1] = ((wkgNode->bounds->min)[1] - ro[1]) * rdInverse[1];
+            tMin[1] = ((wkgNode->bounds.max)[1] - ro[1]) * rdInverse[1];
+            tMax[1] = ((wkgNode->bounds.min)[1] - ro[1]) * rdInverse[1];
         }
 
         if ((tMin[0] > tMax[1]) || (tMin[1] > tMax[0])) {
@@ -213,11 +238,11 @@ void BVH::closestHit(float *ro, float *rd, float *t, int *triIndex) {
             tMax[0] = tMax[1];
 
         if (rd[2] >= 0) {
-            tMin[2] = ((wkgNode->bounds->min)[2] - ro[2]) * rdInverse[2];
-            tMax[2] = ((wkgNode->bounds->max)[2] - ro[2]) * rdInverse[2];
+            tMin[2] = ((wkgNode->bounds.min)[2] - ro[2]) * rdInverse[2];
+            tMax[2] = ((wkgNode->bounds.max)[2] - ro[2]) * rdInverse[2];
         } else {
-            tMin[2] = ((wkgNode->bounds->max)[2] - ro[2]) * rdInverse[2];
-            tMax[2] = ((wkgNode->bounds->min)[2] - ro[2]) * rdInverse[2];
+            tMin[2] = ((wkgNode->bounds.max)[2] - ro[2]) * rdInverse[2];
+            tMax[2] = ((wkgNode->bounds.min)[2] - ro[2]) * rdInverse[2];
         }
 
         if ((tMin[0] > tMax[2]) || (tMin[2] > tMax[0])) {
@@ -231,19 +256,20 @@ void BVH::closestHit(float *ro, float *rd, float *t, int *triIndex) {
 
         if ((tMin[0] < bestT) && (tMax[0] > 0)) {
             // check leaf
-            if ((wkgNode->leftChild == NULL) && (wkgNode->rightChild == NULL)) {
-                for(auto triangle : wkgNode->triangles) {
-                    float wkgT = intersectTriangle(ro, rd, vertexAtIndex(triangle->tri->v0),
-                                                           vertexAtIndex(triangle->tri->v1),
-                                                           vertexAtIndex(triangle->tri->v2));
+            if (wkgNode->childIndex == 0) {
+                for(unsigned int prim_i = wkgNode->triangleIndex; prim_i < wkgNode->triangleIndex + wkgNode->numTriangles; prim_i++) {
+                    BVHTriangle &triangle = bvhTriangles[prim_i];
+                    float wkgT = intersectTriangle(ro, rd, vertexAtIndex(triangle.tri->v0),
+                                                           vertexAtIndex(triangle.tri->v1),
+                                                           vertexAtIndex(triangle.tri->v2));
                     if (wkgT < bestT) {
                         bestT = wkgT;
-                        bestIdx = triangle->index;
+                        bestIdx = triangle.index;
                     }
                 }
             } else {
-                wkgStack.push(wkgNode->rightChild);
-                wkgStack.push(wkgNode->leftChild);
+                wkgStack.push(&nodes[wkgNode->childIndex]);
+                wkgStack.push(&nodes[wkgNode->childIndex + 1]);
             }
         }
 
@@ -254,10 +280,9 @@ void BVH::closestHit(float *ro, float *rd, float *t, int *triIndex) {
 }
 
 bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
-    if(root == nullptr)
+    if(nodes.size() == 0)
         return false;
     float bestT = maxDist;
-    int bestIdx = -1;
     std::stack<BVHNode *> wkgStack;
     BVHNode *wkgNode;
 
@@ -266,7 +291,7 @@ bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
     float rdInverse[3] = {1 / rd[0], 1 / rd[1], 1 / rd[2]};
 
     // push root on to stack
-    wkgStack.push(root);
+    wkgStack.push(&nodes[0]);
 
     
     while (wkgStack.size() != 0) {
@@ -275,19 +300,19 @@ bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
 
         // check each axis of AABB
         if (rd[0] >= 0) {
-            tMin[0] = ((wkgNode->bounds->min)[0] - ro[0]) * rdInverse[0];
-            tMax[0] = ((wkgNode->bounds->max)[0] - ro[0]) * rdInverse[0];
+            tMin[0] = ((wkgNode->bounds.min)[0] - ro[0]) * rdInverse[0];
+            tMax[0] = ((wkgNode->bounds.max)[0] - ro[0]) * rdInverse[0];
         } else {
-            tMin[0] = ((wkgNode->bounds->max)[0] - ro[0]) * rdInverse[0];
-            tMax[0] = ((wkgNode->bounds->min)[0] - ro[0]) * rdInverse[0];
+            tMin[0] = ((wkgNode->bounds.max)[0] - ro[0]) * rdInverse[0];
+            tMax[0] = ((wkgNode->bounds.min)[0] - ro[0]) * rdInverse[0];
         }
 
         if (rd[1] >= 0) {
-            tMin[1] = ((wkgNode->bounds->min)[1] - ro[1]) * rdInverse[1];
-            tMax[1] = ((wkgNode->bounds->max)[1] - ro[1]) * rdInverse[1];
+            tMin[1] = ((wkgNode->bounds.min)[1] - ro[1]) * rdInverse[1];
+            tMax[1] = ((wkgNode->bounds.max)[1] - ro[1]) * rdInverse[1];
         } else {
-            tMin[1] = ((wkgNode->bounds->max)[1] - ro[1]) * rdInverse[1];
-            tMax[1] = ((wkgNode->bounds->min)[1] - ro[1]) * rdInverse[1];
+            tMin[1] = ((wkgNode->bounds.max)[1] - ro[1]) * rdInverse[1];
+            tMax[1] = ((wkgNode->bounds.min)[1] - ro[1]) * rdInverse[1];
         }
 
         if ((tMin[0] > tMax[1]) || (tMin[1] > tMax[0])) {
@@ -301,11 +326,11 @@ bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
             tMax[0] = tMax[1];
 
         if (rd[2] >= 0) {
-            tMin[2] = ((wkgNode->bounds->min)[2] - ro[2]) * rdInverse[2];
-            tMax[2] = ((wkgNode->bounds->max)[2] - ro[2]) * rdInverse[2];
+            tMin[2] = ((wkgNode->bounds.min)[2] - ro[2]) * rdInverse[2];
+            tMax[2] = ((wkgNode->bounds.max)[2] - ro[2]) * rdInverse[2];
         } else {
-            tMin[2] = ((wkgNode->bounds->max)[2] - ro[2]) * rdInverse[2];
-            tMax[2] = ((wkgNode->bounds->min)[2] - ro[2]) * rdInverse[2];
+            tMin[2] = ((wkgNode->bounds.max)[2] - ro[2]) * rdInverse[2];
+            tMax[2] = ((wkgNode->bounds.min)[2] - ro[2]) * rdInverse[2];
         }
 
         if ((tMin[0] > tMax[2]) || (tMin[2] > tMax[0])) {
@@ -319,29 +344,34 @@ bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
 
         if ((tMin[0] < bestT) && (tMax[0] > 0)) {
             // check leaf
-            if ((wkgNode->leftChild == NULL) && (wkgNode->rightChild == NULL)) {
-                for(auto triangle : wkgNode->triangles) {
+            if (wkgNode->childIndex == 0) {
+                for(unsigned int prim_i = wkgNode->triangleIndex; prim_i < wkgNode->triangleIndex + wkgNode->numTriangles; prim_i++) {
+                    BVHTriangle &triangle = bvhTriangles[prim_i];
                     // skip to avoid self-intersection
-                    if (triangle->index == triIndex)
+                    if (triangle.index == triIndex)
                         continue;
-                    float wkgT = intersectTriangle(ro, rd, vertexAtIndex(triangle->tri->v0),
-                                                           vertexAtIndex(triangle->tri->v1),
-                                                           vertexAtIndex(triangle->tri->v2));
+                    float wkgT = intersectTriangle(ro, rd, vertexAtIndex(triangle.tri->v0),
+                                                           vertexAtIndex(triangle.tri->v1),
+                                                           vertexAtIndex(bvhTriangles[prim_i].tri->v2));
                     if (wkgT < bestT) {
                         return true;
                     }
                 }
             } else {
-                wkgStack.push(wkgNode->rightChild);
-                wkgStack.push(wkgNode->leftChild);
+                wkgStack.push(&nodes[wkgNode->childIndex]);
+                wkgStack.push(&nodes[wkgNode->childIndex + 1]);
             }
         }
 
     }
+
     return false;
 }
 
 float *BVH::vertexAtIndex(int index)
 {
+    
     return &(*vertices)[index * 3];
+    
+    
 }

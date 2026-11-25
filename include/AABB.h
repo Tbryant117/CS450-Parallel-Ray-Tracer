@@ -12,27 +12,31 @@ used for BVH construction and intersect traversal
 #include "scene.h"
 
 class AABB {
-    private:
-        void calculateCenter();
-        void calculateDiag();
     public:
         float min[3] = {1, 1, 1};
         float max[3] = {1, 1, 1};
-        float center[3] = {0, 0, 0};
-        float diag[3] = {0, 0, 0};
-
+        
         AABB();
-        ~AABB();
-
+        AABB(float *min, float *max) {
+            v3_copy(this->min, min);
+            v3_copy(this->max, max);
+        }
+    
+        void reset();
+    
         void includePoint(float *point);
         void includePoint(float x, float y, float z);
-        void includeTri(Triangle *tri, std::vector<float> *vertices);
-        
+        void includeTri(Triangle &tri, std::vector<float> &vertices);
+    
+        void includeBounds(AABB &bounds);
+    
+        void calculateCenter(float *dst);
+        void calculateDiag(float *dst);
+        float surfaceArea();
+        float volume();
+        float axisSize(int axis);
 };
 
-float calcSurfArea(AABB &bounds);
-float calcVolume(AABB &bounds);
-float calcBoundsAxisSize(AABB &bounds, int axis);
 bool vertexOverBoundsCenterAxis(float *vertex, AABB &bounds, int axis);
 
 #endif

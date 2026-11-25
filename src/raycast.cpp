@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
 
     // TODO
     BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
-    bvhTree->printTree();
+    // bvhTree->printTree();
 
     scene->bvhTree = bvhTree;
 
