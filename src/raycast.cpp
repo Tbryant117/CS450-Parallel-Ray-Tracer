@@ -28,11 +28,20 @@ int main(int argc, char *argv[])
     // parse scene file
     parseScene(argv[3], scene);
 
-    // TODO
+    struct timeval bvhStart, bvhEnd;
+    double bvhElapsed;
+
+    gettimeofday(&bvhStart, NULL);
     BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
-    // bvhTree->printTree();
+    gettimeofday(&bvhEnd, NULL);
+
+    bvhElapsed = ((bvhEnd.tv_sec*1000000.0 + bvhEnd.tv_usec) -
+                        (bvhStart.tv_sec*1000000.0 + bvhStart.tv_usec)) / 1000000.00;
+    printf("BVH Construction Time: %.3f\n", bvhElapsed);
 
     scene->bvhTree = bvhTree;
+
+    // bvhTree->printTree();
 
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
@@ -56,7 +65,7 @@ int main(int argc, char *argv[])
     // Print out elapsed time
     elapsed = ((end.tv_sec*1000000.0 + end.tv_usec) -
               (start.tv_sec*1000000.0 + start.tv_usec)) / 1000000.00;
-    printf("Elapsed time: %.3f\n",elapsed);
+    printf("Render time: %.3f\n",elapsed);
 
     
 

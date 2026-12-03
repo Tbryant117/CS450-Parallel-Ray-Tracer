@@ -1,7 +1,8 @@
 CC = g++
 DEBUG = -g
+LIB = -fopenmp
 CFLAGS = -Wall -c -O3 $(DEBUG)
-LFLAGS = $(DEBUG)
+LFLAGS = $(DEBUG) $(LIB)
 SRC_DIR = ./src
 BUILD_DIR = ./build
 OUTPUT_DIR = ./output

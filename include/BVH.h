@@ -5,7 +5,10 @@
 #include <stdio.h>
 #include <string>
 #include <stack>
+#include <omp.h>
+#include <pthread.h>
 #include <algorithm>
+#include <queue>
 #include "AABB.h"
 #include "scene.h"
 
@@ -13,7 +16,7 @@
 Wrapper Class for Triangle data, used for calculating the centroid
 of each triangle, used for BVH splitting
 */
-struct BVHTriangle {
+struct BVHTriangle { // 44 bytes
     BVHTriangle(AABB bounds, Triangle *t, unsigned int i) : bounds(bounds), tri(t), index(i) {
         centroid[0] = (bounds.min[0] + bounds.max[0]) / 2;
         centroid[1] = (bounds.min[1] + bounds.max[1]) / 2;
@@ -29,7 +32,7 @@ struct BVHTriangle {
 
     AABB bounds;
     Triangle *tri;
-    unsigned int index;
+    uint32_t index;
     float centroid[3];
 };
 
@@ -54,28 +57,47 @@ Note: BVH is created on object creation, this may be changed in the future
 */
 class BVH {
     private:
+        // Split axis and value for node splitting
         struct BVHSplitInfo {
             unsigned int splitAxis;
             float splitVal;
         };
 
+        // Tree data
         std::vector<float> *vertices;
         std::vector<BVHTriangle> bvhTriangles;
         std::vector<BVHNode> nodes;
 
-        void splitNodeIter();
-        void splitNodeRecursive(unsigned int node_i, unsigned int depth);
+        // Sequential Node Splitting Methods
+        void splitNodesIter();
+        void splitNodesRecursive(uint32_t node_i, uint8_t depth);
+
+        // Parallel Node Splitting Methods
+        struct BVHTaskQueue;
+        struct BVHThreadArgs;
+
+        void splitNodesParallel();
+        static void *BVHWorkerStaticEntry(void *args);
+        void BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex);
+
+        // Deterministic Node Splitter
         BVH::BVHSplitInfo determineSplit(BVHNode &node);
 
-        void printInOrderTraversal(uint32_t currentNode_i, const std::string &prefix, bool isRight, bool isLeft);
+        // Print helper
+        void printInOrderTraversal(uint32_t node_i, const std::string &prefix, bool isRight, bool isLeft);
 
     public:
-        unsigned int BVH_MAX_CONSTRUCTION_ITER = 12;
-        unsigned int BVH_MIN_TRI_IN_BOUNDS = 10;
+        // Node Splitting Condition Constants
+        uint8_t BVH_MAX_CONSTRUCTION_ITER = 5; // 0 <= depth <= 255
+        uint16_t BVH_MIN_TRI_IN_BOUNDS = 20;
 
+        // Constructor
         BVH(std::vector<float> *vertices, std::vector<Triangle> &triangles);
         
+        // Debug
         void printTree();
+
+        // Ray-Bound Intersection Methods
         void closestHit(float *ro, float *rd, float *t, int *triIndex);
         bool anyHit(float *ro, float *rd, float maxDist, int triIndex);
         float *vertexAtIndex(int index);

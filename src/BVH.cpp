@@ -24,7 +24,8 @@ BVH::BVH(std::vector<float> *verts, std::vector<Triangle> &triangles) {
 
     // Generate BVHTriangle vector and fill root bounds
     float *p0, *p1, *p2;
-    unsigned int currIndex = 0;
+    uint32_t currIndex = 0;
+
     for(auto &tri : triangles) {
         bvhTriangles.push_back(BVHTriangle{});
         BVHTriangle *currTri = &bvhTriangles[currIndex];
@@ -49,56 +50,67 @@ BVH::BVH(std::vector<float> *verts, std::vector<Triangle> &triangles) {
     
     // Recursive loop
     if(root->numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
-        // splitNodeRecursive(0, 0);
-        splitNodeIter();
+        // splitNodesRecursive(0, 0);
+        splitNodesIter();
+        // splitNodesParallel();
     }
 }
 
-void BVH::splitNodeIter() {
-    std::stack<uint32_t> wkgStack;
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Sequential Implementations of BVH Construction
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+void BVH::splitNodesIter() {
+    std::stack<std::pair<uint32_t, uint8_t>> wkgStack;
+    std::pair<uint32_t, uint8_t> wkgPair;
     uint32_t node_i;
+    uint8_t depth;
     BVHNode *node;
 
-    wkgStack.push(0);
+    wkgStack.push({0, 0});
     
     while(wkgStack.size() != 0) {
-        node_i = wkgStack.top();
+        wkgPair= wkgStack.top();
         wkgStack.pop();
+        node_i = wkgPair.first;
+        depth = wkgPair.second;
 
-        node = &nodes[node_i];
+        if(depth < BVH_MAX_CONSTRUCTION_ITER) {
+            node = &nodes[node_i];
 
-        BVHNode leftChild, rightChild;
-    
-        leftChild.triangleIndex = node->triangleIndex;
-        rightChild.triangleIndex = node->triangleIndex;
-    
-        BVHSplitInfo splitInfo = determineSplit(*node);
-    
-        for(uint32_t prim_i = node->triangleIndex; prim_i < node->triangleIndex + node->numTriangles; prim_i++) {
-            bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
-            BVHNode *child = boundLeft ? &leftChild : &rightChild;
-            child->bounds.includeBounds(bvhTriangles[prim_i].bounds);
-            child->numTriangles++;
+            BVHNode leftChild, rightChild;
+        
+            leftChild.triangleIndex = node->triangleIndex;
+            rightChild.triangleIndex = node->triangleIndex;
+        
+            BVHSplitInfo splitInfo = determineSplit(*node);
+        
+            for(uint32_t prim_i = node->triangleIndex; prim_i < node->triangleIndex + node->numTriangles; prim_i++) {
+                bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
+                BVHNode *child = boundLeft ? &leftChild : &rightChild;
+                child->bounds.includeBounds(bvhTriangles[prim_i].bounds);
+                child->numTriangles++;
 
-            if(boundLeft) {
-                uint32_t swap_i = child->triangleIndex + child->numTriangles - 1;
-                std::iter_swap(bvhTriangles.begin() + prim_i, bvhTriangles.begin() + swap_i);
-                rightChild.triangleIndex++;
+                if(boundLeft) {
+                    uint32_t swap_i = child->triangleIndex + child->numTriangles - 1;
+                    std::iter_swap(bvhTriangles.begin() + prim_i, bvhTriangles.begin() + swap_i);
+                    rightChild.triangleIndex++;
+                }
             }
-        }
 
-        if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
-            uint32_t nextIndex = nodes.size();
-            node->childIndex = nextIndex;
-            nodes.push_back(leftChild);
-            nodes.push_back(rightChild);
-            wkgStack.push(nextIndex + 1);
-            wkgStack.push(nextIndex);
+            if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
+                uint32_t nextIndex = nodes.size();
+                node->childIndex = nextIndex;
+                nodes.push_back(leftChild);
+                nodes.push_back(rightChild);
+                wkgStack.push({nextIndex + 1, depth + 1});
+                wkgStack.push({nextIndex, depth + 1});
+            }
         }
     }
 }
 
-void BVH::splitNodeRecursive(unsigned int node_i, unsigned int depth) {
+void BVH::splitNodesRecursive(uint32_t node_i, uint8_t depth) {
     // evaluate for heuristics (TODO) and escape
     if(depth == BVH_MAX_CONSTRUCTION_ITER) {
         return;
@@ -131,10 +143,184 @@ void BVH::splitNodeRecursive(unsigned int node_i, unsigned int depth) {
         node->childIndex = nextIndex;
         nodes.push_back(leftChild);
         nodes.push_back(rightChild);
-        splitNodeRecursive(nextIndex, depth + 1);
-        splitNodeRecursive(nextIndex + 1, depth + 1);
+        splitNodesRecursive(nextIndex, depth + 1);
+        splitNodesRecursive(nextIndex + 1, depth + 1);
     }
 }
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// Parallel Implementation of BVH Construction
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+struct BVH::BVHTaskQueue{
+    pthread_mutex_t mutex;
+    pthread_cond_t cond;
+    bool running = true;
+    uint8_t workingThreads = 0;
+    std::queue<std::pair<uint32_t, uint8_t>> taskQueue;
+
+    BVHTaskQueue() {
+        pthread_mutex_init(&mutex, NULL);
+        pthread_cond_init(&cond, NULL);
+    }
+};
+
+struct BVH::BVHThreadArgs {
+    uint8_t tid;
+    BVH *instance;
+    pthread_mutex_t *nodesMutex;
+    BVHTaskQueue *queue;
+};
+
+void BVH::splitNodesParallel() {
+    uint8_t numThreads = 10;
+
+    BVHTaskQueue queue;
+    pthread_t workerThreads[numThreads];
+
+    pthread_mutex_t nodesMutex;
+
+    pthread_mutex_init(&nodesMutex, NULL);
+
+    for(uint8_t worker_i = 0; worker_i < numThreads; worker_i++) {
+        BVHThreadArgs *args = (BVHThreadArgs *)malloc(sizeof(BVHThreadArgs));
+        args->instance = this;
+        args->tid = worker_i + 1;
+        args->queue = &queue;
+        args->nodesMutex = &nodesMutex;
+        if(pthread_create(&workerThreads[worker_i], NULL, &BVHWorkerStaticEntry, (void *)args) != 0) {
+            printf("Failed to create thread %d\n", worker_i);
+            exit(1);
+        }
+    }
+
+    pthread_mutex_lock(&queue.mutex);
+    queue.taskQueue.push({0, 0});
+    pthread_cond_signal(&queue.cond);
+    pthread_mutex_unlock(&queue.mutex);
+
+    pthread_mutex_lock(&queue.mutex);
+    queue.running = false;
+    pthread_cond_broadcast(&queue.cond);
+    pthread_mutex_unlock(&queue.mutex);
+
+    for(uint8_t worker_i = 0; worker_i < numThreads; worker_i++) {
+        if(pthread_join(workerThreads[worker_i], NULL) != 0) {
+            printf("Failed to join thread %d\n", worker_i);
+            exit(1);
+        }
+    }
+
+    pthread_mutex_destroy(&queue.mutex);
+    pthread_cond_destroy(&queue.cond);
+    pthread_mutex_destroy(&nodesMutex);
+}
+
+void *BVH::BVHWorkerStaticEntry(void *args) {
+    BVHThreadArgs *arg = static_cast<BVHThreadArgs*>(args);
+
+    BVH *instance = arg->instance;
+    uint8_t tid = arg->tid;
+    BVHTaskQueue *queue = arg->queue;
+    pthread_mutex_t *nodesMutex = arg->nodesMutex;
+
+    free(args);
+
+    instance->BVHWorkerFunc(tid, queue, nodesMutex);
+    return nullptr;
+}
+
+void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex) {
+    // printf("Starting Thread %d\n", tid);
+
+    while(true) {
+        pthread_mutex_lock(&queue->mutex);
+
+        printf("[Thread %d] Waiting for Task\n", tid);
+        // Busy wait while task queue is tempty, as long as queue is running and there are active threads
+        while(queue->taskQueue.size() == 0 && !(!queue->running && queue->workingThreads == 0)) {
+            pthread_cond_wait(&queue->cond, &queue->mutex);
+        }
+
+        // Exit the loop if there are no tasks, the task pool is not running, and there are no threads waiting to execute
+        if(queue->taskQueue.size() == 0 && !queue->running && queue->workingThreads == 0) {
+            printf("[Thread %d] Exiting\n", tid);
+            pthread_mutex_unlock(&queue->mutex);
+            break;
+        }
+
+        // grab first task in queue
+        std::pair<uint32_t, uint8_t> working_node = queue->taskQueue.front();
+        uint32_t node_i = working_node.first;
+        uint8_t depth = working_node.second;
+        queue->taskQueue.pop();
+        queue->workingThreads++;
+
+        printf("[Thread %d] Grabbed Task at node index %d with depth %u\n", tid, node_i, depth);
+        pthread_mutex_unlock(&queue->mutex);
+        
+        pthread_mutex_lock(nodesMutex);
+        BVHNode *node = &nodes[node_i];
+        pthread_mutex_unlock(nodesMutex);
+
+        BVHNode leftChild{}, rightChild{};
+    
+        leftChild.triangleIndex = node->triangleIndex;
+        rightChild.triangleIndex = node->triangleIndex;
+    
+        BVHSplitInfo splitInfo = determineSplit(*node);
+
+        for(uint32_t prim_i = node->triangleIndex; prim_i < node->triangleIndex + node->numTriangles; prim_i++) {
+            // if(prim_i > bvhTriangles.size()) {fprintf(stderr, "Primitive out of bounds (NT: %d, TI: %d) {NI: %d,D: %d}\n", bvhTriangles.size(), prim_i, node_i, depth); break;}
+            bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
+            BVHNode *child = boundLeft ? &leftChild : &rightChild;
+            child->bounds.includeBounds(bvhTriangles[prim_i].bounds);
+            child->numTriangles++;
+
+            if(boundLeft) {
+                uint32_t swap_i = child->triangleIndex + child->numTriangles - 1;
+                std::iter_swap(bvhTriangles.begin() + prim_i, bvhTriangles.begin() + swap_i);
+                rightChild.triangleIndex++;
+            }
+        }
+
+        if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
+            pthread_mutex_lock(nodesMutex);
+            uint32_t nextIndex = nodes.size();
+            node->childIndex = nextIndex;
+            nodes.push_back(leftChild);
+            nodes.push_back(rightChild);
+            pthread_mutex_unlock(nodesMutex);
+
+            if(depth < BVH_MAX_CONSTRUCTION_ITER) {
+                uint8_t newDepth = depth + 1;
+                pthread_mutex_lock(&queue->mutex);
+                queue->taskQueue.push({nextIndex, newDepth});
+                printf("[Thread %d] Pushing node %d onto the queue with depth %u\n", tid, nextIndex, newDepth);
+                queue->taskQueue.push({nextIndex + 1, newDepth});
+                printf("[Thread %d] Pushing node %d onto the queue with depth %u\n", tid, nextIndex + 1, newDepth);
+                pthread_cond_signal(&queue->cond);
+                pthread_cond_signal(&queue->cond);
+                pthread_mutex_unlock(&queue->mutex);
+            }
+        }
+        
+        // Make thread idle
+        pthread_mutex_lock(&queue->mutex);
+        queue->workingThreads--;
+
+        // If this is the last working process, broadcast to every thread so they can exit
+        if(queue->taskQueue.size() == 0 && !queue->running && queue->workingThreads == 0) {
+            pthread_cond_broadcast(&queue->cond);
+        }
+
+        pthread_mutex_unlock(&queue->mutex);
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// BVH Helper Methods
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 BVH::BVHSplitInfo BVH::determineSplit(BVHNode &node) {
     float x = node.bounds.axisSize(0);
@@ -147,8 +333,8 @@ BVH::BVHSplitInfo BVH::determineSplit(BVHNode &node) {
     return BVHSplitInfo{axis, value};
 }
 
-void BVH::printInOrderTraversal(uint32_t currentNode_i, const std::string &prefix, bool isRight, bool isLeft) {
-    BVHNode &node = nodes[currentNode_i];
+void BVH::printInOrderTraversal(uint32_t node_i, const std::string &prefix, bool isRight, bool isLeft) {
+    BVHNode &node = nodes[node_i];
     
     uint32_t leftChild_i = node.childIndex, rightChild_i = node.childIndex + 1;
     
@@ -352,7 +538,7 @@ bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
                         continue;
                     float wkgT = intersectTriangle(ro, rd, vertexAtIndex(triangle.tri->v0),
                                                            vertexAtIndex(triangle.tri->v1),
-                                                           vertexAtIndex(bvhTriangles[prim_i].tri->v2));
+                                                           vertexAtIndex(triangle.tri->v2));
                     if (wkgT < bestT) {
                         return true;
                     }
