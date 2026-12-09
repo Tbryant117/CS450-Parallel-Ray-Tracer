@@ -15,7 +15,8 @@ BVH::BVH(std::vector<float> *verts, std::vector<Triangle> &triangles) {
 
     this->vertices = verts;
 
-    nodes.reserve(std::pow(2, BVH_MAX_CONSTRUCTION_ITER));
+    nodes.reserve((1u << (BVH_MAX_CONSTRUCTION_ITER + 1)) - 1);
+    bvhTriangles.reserve(triangles.size());
 
     // Add root node
     nodes.push_back(BVHNode{});
@@ -169,6 +170,7 @@ struct BVH::BVHThreadArgs {
     uint8_t tid;
     BVH *instance;
     pthread_mutex_t *nodesMutex;
+    pthread_mutex_t *trianglesMutex;
     BVHTaskQueue *queue;
 };
 
@@ -179,8 +181,10 @@ void BVH::splitNodesParallel() {
     pthread_t workerThreads[numThreads];
 
     pthread_mutex_t nodesMutex;
+    pthread_mutex_t trianglesMutex;
 
     pthread_mutex_init(&nodesMutex, NULL);
+    pthread_mutex_init(&trianglesMutex, NULL);
 
     for(uint8_t worker_i = 0; worker_i < numThreads; worker_i++) {
         BVHThreadArgs *args = (BVHThreadArgs *)malloc(sizeof(BVHThreadArgs));
@@ -188,6 +192,7 @@ void BVH::splitNodesParallel() {
         args->tid = worker_i + 1;
         args->queue = &queue;
         args->nodesMutex = &nodesMutex;
+        args->trianglesMutex = &trianglesMutex;
         if(pthread_create(&workerThreads[worker_i], NULL, &BVHWorkerStaticEntry, (void *)args) != 0) {
             printf("Failed to create thread %d\n", worker_i);
             exit(1);
@@ -214,6 +219,7 @@ void BVH::splitNodesParallel() {
     pthread_mutex_destroy(&queue.mutex);
     pthread_cond_destroy(&queue.cond);
     pthread_mutex_destroy(&nodesMutex);
+    pthread_mutex_destroy(&trianglesMutex);
 }
 
 void *BVH::BVHWorkerStaticEntry(void *args) {
@@ -223,14 +229,15 @@ void *BVH::BVHWorkerStaticEntry(void *args) {
     uint8_t tid = arg->tid;
     BVHTaskQueue *queue = arg->queue;
     pthread_mutex_t *nodesMutex = arg->nodesMutex;
+    pthread_mutex_t *trianglesMutex = arg->trianglesMutex;
 
     free(args);
 
-    instance->BVHWorkerFunc(tid, queue, nodesMutex);
+    instance->BVHWorkerFunc(tid, queue, nodesMutex, trianglesMutex);
     return nullptr;
 }
 
-void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex) {
+void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex, pthread_mutex_t *trianglesMutex) {
     // printf("Starting Thread %d\n", tid);
 
     while(true) {
@@ -270,6 +277,7 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
     
         BVHSplitInfo splitInfo = determineSplit(node);
 
+        pthread_mutex_lock(trianglesMutex);
         for(uint32_t prim_i = node.triangleIndex; prim_i < node.triangleIndex + node.numTriangles; prim_i++) {
             // if(prim_i > bvhTriangles.size()) {fprintf(stderr, "Primitive out of bounds (NT: %d, TI: %d) {NI: %d,D: %d}\n", bvhTriangles.size(), prim_i, node_i, depth); break;}
             bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
@@ -283,6 +291,7 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
                 rightChild.triangleIndex++;
             }
         }
+        pthread_mutex_unlock(trianglesMutex);
 
         if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
             pthread_mutex_lock(nodesMutex);

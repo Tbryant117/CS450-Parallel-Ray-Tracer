@@ -78,7 +78,7 @@ class BVH {
 
         void splitNodesParallel();
         static void *BVHWorkerStaticEntry(void *args);
-        void BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex);
+        void BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex, pthread_mutex_t *trianglesMutex);
 
         // Deterministic Node Splitter
         BVH::BVHSplitInfo determineSplit(BVHNode &node);
