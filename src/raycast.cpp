@@ -24,9 +24,15 @@ int main(int argc, char *argv[])
     float ro[3] = SCENE_ORIGIN;
 
     Scene *scene = new Scene();
-
+    
     // parse scene file
     parseScene(argv[3], scene);
+
+    // TODO
+    BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
+    bvhTree->printTree();
+
+    scene->bvhTree = bvhTree;
 
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
@@ -75,6 +81,7 @@ int main(int argc, char *argv[])
         delete light;
     }
 
+    delete scene->bvhTree;
     scene->triangles.clear();
     scene->lights.clear();
     delete scene;
@@ -172,23 +179,7 @@ void castRay(
     int *intersectObjIndex,
     float *t)
 {
-    *t = INFINITY;
-
-    for (int i = 0; i < scene->triangles.size(); i++)
-    {
-        float wkgT = intersectTriangle(
-            ro, rd, 
-            vertexAtIndex(scene, scene->triangles[i].v0), 
-            vertexAtIndex(scene, scene->triangles[i].v1), 
-            vertexAtIndex(scene, scene->triangles[i].v2));
-
-        // check if minimum was updated
-        if (wkgT > 0 && wkgT < *t)
-        {
-            *t = wkgT;
-            *intersectObjIndex = i;
-        }
-    }
+    scene->bvhTree->closestHit(ro, rd, t, intersectObjIndex);
 }
 
 bool checkShadow(
@@ -198,26 +189,7 @@ bool checkShadow(
     float *lightVec,
     float lightDistance)
 {
-    for (int i = 0; i < scene->triangles.size(); i++)
-    {
-        if (i != intersectObjIndex)
-        {
-            float wkgT = intersectTriangle(
-                intersectPt, lightVec, 
-                vertexAtIndex(scene, scene->triangles[i].v0), 
-                vertexAtIndex(scene, scene->triangles[i].v1), 
-                vertexAtIndex(scene, scene->triangles[i].v2));
-
-            // Check if in shadow
-            if (wkgT < lightDistance && wkgT > 0)
-            {
-                // done once object is found b/w intersect & light
-                return true;
-            }
-        }
-    }
-
-    return false;
+    return scene->bvhTree->anyHit(intersectPt, lightVec, lightDistance, intersectObjIndex);
 }
 
 Color directShade(

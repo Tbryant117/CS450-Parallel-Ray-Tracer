@@ -2,9 +2,8 @@
 
 void parseScene(char *filename, Scene *scene)
 {
-
     FILE *inFile = fopen(filename, "r");
-
+    
     if (inFile != NULL)
     {
         char wkgStr[64];
@@ -16,7 +15,6 @@ void parseScene(char *filename, Scene *scene)
 
         while (!str_eq(wkgStr, "end"))
         {
-
             fscanf(inFile, "%s ", wkgStr);
 
             if (str_eq(wkgStr, "camera"))

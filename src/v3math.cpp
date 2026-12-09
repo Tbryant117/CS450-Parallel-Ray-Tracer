@@ -119,3 +119,15 @@ void v3_copy(float *dst, float *v) {
 bool float_eq(float a, float b, float tolerance) {
     return (fabs(a - b) <= tolerance);
 }
+
+void v3_max(float *dst, float *a, float *b) {
+    dst[0] = std::fmax(a[0], b[0]);
+    dst[1] = std::fmax(a[1], b[1]);
+    dst[2] = std::fmax(a[2], b[2]);
+}
+
+void v3_min(float *dst, float *a, float *b) {
+    dst[0] = std::fmin(a[0], b[0]);
+    dst[1] = std::fmin(a[1], b[1]);
+    dst[2] = std::fmin(a[2], b[2]);
+}
