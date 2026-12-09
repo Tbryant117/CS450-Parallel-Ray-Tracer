@@ -1,4 +1,6 @@
 #include "BVH.h"
+#include <cstddef>
+#include <chrono>
 
 void updateCentroid(BVHTriangle *data) {
     data->centroid[0] = (data->bounds.min[0] + data->bounds.max[0]) / 2;
@@ -11,50 +13,82 @@ BVH Class
 */
 
 BVH::BVH(std::vector<float> *verts, std::vector<Triangle> &triangles) {
+    const auto constructionStart = std::chrono::steady_clock::now();
     if(verts->size() == 0 || triangles.size() == 0) {return;}
 
     this->vertices = verts;
 
-    nodes.reserve((1u << (BVH_MAX_CONSTRUCTION_ITER + 1)) - 1);
-    bvhTriangles.reserve(triangles.size());
+    // preallocating the max num of nodes in the tree (binary), using max depth
+    size_t maxNodes = 0;
+    size_t levelNodes = 1;
+    for(uint32_t level = 0; level <= BVH_MAX_CONSTRUCTION_ITER; level++) {
+        if(levelNodes > SIZE_MAX - maxNodes) {
+            maxNodes = SIZE_MAX;
+            break;
+        }
+        maxNodes += levelNodes;
+        if(levelNodes > SIZE_MAX / 2) {
+            levelNodes = SIZE_MAX;
+        } else {
+            levelNodes *= 2;
+        }
+    }
+    nodes.reserve(maxNodes);
+    bvhTriangles.resize(triangles.size());
 
     // Add root node
     nodes.push_back(BVHNode{});
     BVHNode *root = &nodes[0];
     root->triangleIndex = 0;
 
-    // Generate BVHTriangle vector and fill root bounds
-    float *p0, *p1, *p2;
-    uint32_t currIndex = 0;
+    const auto boundsStart = std::chrono::steady_clock::now();
+    // Creates per-triangle bounds independently, then merge thread-local root bounds.
+#pragma omp parallel
+    {
+        AABB threadBounds;
 
-    for(auto &tri : triangles) {
-        bvhTriangles.push_back(BVHTriangle{});
-        BVHTriangle *currTri = &bvhTriangles[currIndex];
-        currTri->index = currIndex;
-        currTri->tri = &tri;
+#pragma omp for schedule(static)
+        for (std::ptrdiff_t triIndex = 0;
+             triIndex < static_cast<std::ptrdiff_t>(triangles.size());
+             triIndex++) {
+            Triangle &tri = triangles[static_cast<std::size_t>(triIndex)];
+            BVHTriangle &currTri = bvhTriangles[static_cast<std::size_t>(triIndex)];
+            currTri.index = static_cast<uint32_t>(triIndex);
+            currTri.tri = &tri;
 
-        p0 = vertexAtIndex(tri.v0);
-        p1 = vertexAtIndex(tri.v1);
-        p2 = vertexAtIndex(tri.v2);
-        
-        currTri->bounds.includePoint(p0);
-        currTri->bounds.includePoint(p1);
-        currTri->bounds.includePoint(p2);
-        
-        root->bounds.includeBounds(currTri->bounds);
-        
-        updateCentroid(currTri);
+            currTri.bounds.includePoint(vertexAtIndex(tri.v0));
+            currTri.bounds.includePoint(vertexAtIndex(tri.v1));
+            currTri.bounds.includePoint(vertexAtIndex(tri.v2));
+            updateCentroid(&currTri);
 
-        root->numTriangles++;
-        currIndex++;
+            threadBounds.includeBounds(currTri.bounds);
+        }
+
+#pragma omp critical
+        root->bounds.includeBounds(threadBounds);
     }
-    
-    // Recursive loop
+    root->numTriangles = static_cast<uint32_t>(triangles.size());
+
+    const double boundsElapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - boundsStart).count();
+
+    const auto splitStart = std::chrono::steady_clock::now();
+
+    // Recursive function
     if(root->numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
         // splitNodesRecursive(0, 0);
         splitNodesIter();
         // splitNodesParallel();
     }
+
+    const double splitElapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - splitStart).count();
+    const double constructionElapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - constructionStart).count();
+
+    printf("BVH triangle bounds: %.4f s\n", boundsElapsed);
+    printf("BVH tree split: %.4f s\n", splitElapsed);
+    printf("BVH total construction: %.4fs\n", constructionElapsed);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -170,7 +204,6 @@ struct BVH::BVHThreadArgs {
     uint8_t tid;
     BVH *instance;
     pthread_mutex_t *nodesMutex;
-    pthread_mutex_t *trianglesMutex;
     BVHTaskQueue *queue;
 };
 
@@ -181,10 +214,8 @@ void BVH::splitNodesParallel() {
     pthread_t workerThreads[numThreads];
 
     pthread_mutex_t nodesMutex;
-    pthread_mutex_t trianglesMutex;
 
     pthread_mutex_init(&nodesMutex, NULL);
-    pthread_mutex_init(&trianglesMutex, NULL);
 
     for(uint8_t worker_i = 0; worker_i < numThreads; worker_i++) {
         BVHThreadArgs *args = (BVHThreadArgs *)malloc(sizeof(BVHThreadArgs));
@@ -192,7 +223,6 @@ void BVH::splitNodesParallel() {
         args->tid = worker_i + 1;
         args->queue = &queue;
         args->nodesMutex = &nodesMutex;
-        args->trianglesMutex = &trianglesMutex;
         if(pthread_create(&workerThreads[worker_i], NULL, &BVHWorkerStaticEntry, (void *)args) != 0) {
             printf("Failed to create thread %d\n", worker_i);
             exit(1);
@@ -201,11 +231,6 @@ void BVH::splitNodesParallel() {
 
     pthread_mutex_lock(&queue.mutex);
     queue.taskQueue.push({0, 0});
-    pthread_cond_signal(&queue.cond);
-    pthread_mutex_unlock(&queue.mutex);
-
-    pthread_mutex_lock(&queue.mutex);
-    queue.running = false;
     pthread_cond_broadcast(&queue.cond);
     pthread_mutex_unlock(&queue.mutex);
 
@@ -219,7 +244,6 @@ void BVH::splitNodesParallel() {
     pthread_mutex_destroy(&queue.mutex);
     pthread_cond_destroy(&queue.cond);
     pthread_mutex_destroy(&nodesMutex);
-    pthread_mutex_destroy(&trianglesMutex);
 }
 
 void *BVH::BVHWorkerStaticEntry(void *args) {
@@ -229,21 +253,19 @@ void *BVH::BVHWorkerStaticEntry(void *args) {
     uint8_t tid = arg->tid;
     BVHTaskQueue *queue = arg->queue;
     pthread_mutex_t *nodesMutex = arg->nodesMutex;
-    pthread_mutex_t *trianglesMutex = arg->trianglesMutex;
 
     free(args);
 
-    instance->BVHWorkerFunc(tid, queue, nodesMutex, trianglesMutex);
+    instance->BVHWorkerFunc(tid, queue, nodesMutex);
     return nullptr;
 }
 
-void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex, pthread_mutex_t *trianglesMutex) {
-    // printf("Starting Thread %d\n", tid);
-
+void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodesMutex) {
+    // printf("[Thread %d] Starting Thread\n", tid);
     while(true) {
         pthread_mutex_lock(&queue->mutex);
 
-        printf("[Thread %d] Waiting for Task\n", tid);
+        // printf("[Thread %d] Waiting for Task\n", tid);
         // Busy wait while task queue is tempty, as long as queue is running and there are active threads
         while(queue->taskQueue.size() == 0 && !(!queue->running && queue->workingThreads == 0)) {
             pthread_cond_wait(&queue->cond, &queue->mutex);
@@ -251,7 +273,7 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
 
         // Exit the loop if there are no tasks, the task pool is not running, and there are no threads waiting to execute
         if(queue->taskQueue.size() == 0 && !queue->running && queue->workingThreads == 0) {
-            printf("[Thread %d] Exiting\n", tid);
+            // printf("[Thread %d] Exiting\n", tid);
             pthread_mutex_unlock(&queue->mutex);
             break;
         }
@@ -263,8 +285,21 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
         queue->taskQueue.pop();
         queue->workingThreads++;
 
-        printf("[Thread %d] Grabbed Task at node index %d with depth %u\n", tid, node_i, depth);
+        // printf("[Thread %d] Grabbed Task at node index %d with depth %u\n", tid, node_i, depth);
         pthread_mutex_unlock(&queue->mutex);
+
+        if(depth >= BVH_MAX_CONSTRUCTION_ITER) {
+            pthread_mutex_lock(&queue->mutex);
+            queue->workingThreads--;
+            if(queue->taskQueue.size() == 0 && !queue->running && queue->workingThreads == 0) {
+                pthread_cond_broadcast(&queue->cond);
+            } else if(queue->taskQueue.size() == 0 && queue->workingThreads == 0) {
+                queue->running = false;
+                pthread_cond_broadcast(&queue->cond);
+            }
+            pthread_mutex_unlock(&queue->mutex);
+            continue;
+        }
         
         pthread_mutex_lock(nodesMutex);
         BVHNode node = nodes[node_i];
@@ -277,7 +312,6 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
     
         BVHSplitInfo splitInfo = determineSplit(node);
 
-        pthread_mutex_lock(trianglesMutex);
         for(uint32_t prim_i = node.triangleIndex; prim_i < node.triangleIndex + node.numTriangles; prim_i++) {
             // if(prim_i > bvhTriangles.size()) {fprintf(stderr, "Primitive out of bounds (NT: %d, TI: %d) {NI: %d,D: %d}\n", bvhTriangles.size(), prim_i, node_i, depth); break;}
             bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
@@ -291,7 +325,6 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
                 rightChild.triangleIndex++;
             }
         }
-        pthread_mutex_unlock(trianglesMutex);
 
         if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
             pthread_mutex_lock(nodesMutex);
@@ -305,11 +338,10 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
                 uint8_t newDepth = depth + 1;
                 pthread_mutex_lock(&queue->mutex);
                 queue->taskQueue.push({nextIndex, newDepth});
-                printf("[Thread %d] Pushing node %d onto the queue with depth %u\n", tid, nextIndex, newDepth);
+                // printf("[Thread %d] Pushing node %d onto the queue with depth %u\n", tid, nextIndex, newDepth);
                 queue->taskQueue.push({nextIndex + 1, newDepth});
-                printf("[Thread %d] Pushing node %d onto the queue with depth %u\n", tid, nextIndex + 1, newDepth);
-                pthread_cond_signal(&queue->cond);
-                pthread_cond_signal(&queue->cond);
+                // printf("[Thread %d] Pushing node %d onto the queue with depth %u\n", tid, nextIndex + 1, newDepth);
+                pthread_cond_broadcast(&queue->cond);
                 pthread_mutex_unlock(&queue->mutex);
             }
         }
@@ -320,6 +352,9 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
 
         // If this is the last working process, broadcast to every thread so they can exit
         if(queue->taskQueue.size() == 0 && !queue->running && queue->workingThreads == 0) {
+            pthread_cond_broadcast(&queue->cond);
+        } else if(queue->taskQueue.size() == 0 && queue->workingThreads == 0) {
+            queue->running = false;
             pthread_cond_broadcast(&queue->cond);
         }
 
@@ -543,7 +578,7 @@ bool BVH::anyHit(float *ro, float *rd, float maxDist, int triIndex) {
                 for(unsigned int prim_i = wkgNode->triangleIndex; prim_i < wkgNode->triangleIndex + wkgNode->numTriangles; prim_i++) {
                     BVHTriangle &triangle = bvhTriangles[prim_i];
                     // skip to avoid self-intersection
-                    if (triangle.index == triIndex)
+                    if (triIndex >= 0 && triangle.index == static_cast<uint32_t>(triIndex))
                         continue;
                     float wkgT = intersectTriangle(ro, rd, vertexAtIndex(triangle.tri->v0),
                                                            vertexAtIndex(triangle.tri->v1),

@@ -28,16 +28,7 @@ int main(int argc, char *argv[])
     // parse scene file
     parseScene(argv[3], scene);
 
-    struct timeval bvhStart, bvhEnd;
-    double bvhElapsed;
-
-    gettimeofday(&bvhStart, NULL);
     BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
-    gettimeofday(&bvhEnd, NULL);
-
-    bvhElapsed = ((bvhEnd.tv_sec*1000000.0 + bvhEnd.tv_usec) -
-                        (bvhStart.tv_sec*1000000.0 + bvhStart.tv_usec)) / 1000000.00;
-    printf("BVH Construction Time: %.3f\n", bvhElapsed);
 
     scene->bvhTree = bvhTree;
 
@@ -107,6 +98,7 @@ static void renderImage(
     Scene *scene,
     uint8_t *pixmap)
 {
+#pragma omp parallel for schedule(dynamic, 1)
     for (int imgY = 0; imgY < imgHeight; imgY++)
     {
         for (int imgX = 0; imgX < imgWidth; imgX++)
