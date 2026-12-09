@@ -260,17 +260,17 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
         pthread_mutex_unlock(&queue->mutex);
         
         pthread_mutex_lock(nodesMutex);
-        BVHNode *node = &nodes[node_i];
+        BVHNode node = nodes[node_i];
         pthread_mutex_unlock(nodesMutex);
 
         BVHNode leftChild{}, rightChild{};
     
-        leftChild.triangleIndex = node->triangleIndex;
-        rightChild.triangleIndex = node->triangleIndex;
+        leftChild.triangleIndex = node.triangleIndex;
+        rightChild.triangleIndex = node.triangleIndex;
     
-        BVHSplitInfo splitInfo = determineSplit(*node);
+        BVHSplitInfo splitInfo = determineSplit(node);
 
-        for(uint32_t prim_i = node->triangleIndex; prim_i < node->triangleIndex + node->numTriangles; prim_i++) {
+        for(uint32_t prim_i = node.triangleIndex; prim_i < node.triangleIndex + node.numTriangles; prim_i++) {
             // if(prim_i > bvhTriangles.size()) {fprintf(stderr, "Primitive out of bounds (NT: %d, TI: %d) {NI: %d,D: %d}\n", bvhTriangles.size(), prim_i, node_i, depth); break;}
             bool boundLeft = bvhTriangles[prim_i].centroid[splitInfo.splitAxis] > splitInfo.splitVal;
             BVHNode *child = boundLeft ? &leftChild : &rightChild;
@@ -287,7 +287,7 @@ void BVH::BVHWorkerFunc(uint8_t tid, BVHTaskQueue *queue, pthread_mutex_t *nodes
         if (rightChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS && leftChild.numTriangles > BVH_MIN_TRI_IN_BOUNDS) {
             pthread_mutex_lock(nodesMutex);
             uint32_t nextIndex = nodes.size();
-            node->childIndex = nextIndex;
+            nodes[node_i].childIndex = nextIndex;
             nodes.push_back(leftChild);
             nodes.push_back(rightChild);
             pthread_mutex_unlock(nodesMutex);
