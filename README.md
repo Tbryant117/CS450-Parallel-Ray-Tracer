@@ -17,5 +17,7 @@
 - Scene file parser is unable to handle illegal files gracefully, please only use legal scene files
 - OBJ file parser can only parse lines starting with v or f and that contain no slashes and exactly 3 entries
 
-## Author
+## Authors
 Tyler Bryant, twb89@nau.edu
+Tyler Jeffrey, tsj78@nau.edu
+Aidan Sullivan, aps296@nau.edu
