@@ -28,11 +28,11 @@ int main(int argc, char *argv[])
     // parse scene file
     parseScene(argv[3], scene);
 
-    // TODO
     BVH *bvhTree = new BVH(&scene->vertices, scene->triangles);
-    bvhTree->printTree();
 
     scene->bvhTree = bvhTree;
+
+    // bvhTree->printTree();
 
     float viewWidth = scene->viewWidth;
     float viewHeight = scene->viewHeight;
@@ -56,7 +56,7 @@ int main(int argc, char *argv[])
     // Print out elapsed time
     elapsed = ((end.tv_sec*1000000.0 + end.tv_usec) -
               (start.tv_sec*1000000.0 + start.tv_usec)) / 1000000.00;
-    printf("Elapsed time: %.3f\n",elapsed);
+    printf("Render time: %.3f\n",elapsed);
 
     
 
@@ -98,6 +98,7 @@ static void renderImage(
     Scene *scene,
     uint8_t *pixmap)
 {
+#pragma omp parallel for schedule(dynamic, 1)
     for (int imgY = 0; imgY < imgHeight; imgY++)
     {
         for (int imgX = 0; imgX < imgWidth; imgX++)

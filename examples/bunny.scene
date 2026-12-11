@@ -1,0 +1,5 @@
+img410scene
+camera width: 1.2 height: 0.9;
+light color: 1 1 1 radial_a2: 0 radial_a1: 0 radial_a0: 1 position: 0 20 -6;
+mesh c_diff: 0.8 0.8 0.8 c_spec: 1 1 1 reflection: 0 scale: 100 100 100 translate: 1.684 -11.015 -29.846 filename: examples/stanford-bunny.obj ;
+end

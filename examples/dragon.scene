@@ -1,0 +1,5 @@
+img410scene
+camera width: 1.2 height: 0.9;
+light color: 1 1 1 radial_a2: 0 radial_a1: 0 radial_a0: 1 position: 0 40 -13;
+mesh c_diff: 0.8 0.6 0.2 c_spec: 1 1 1 reflection: 0 scale: 0.2 0.2 0.2 translate: -0.448 1.346 -61.972 filename: examples/xyzrgb_dragon.obj ;
+end
