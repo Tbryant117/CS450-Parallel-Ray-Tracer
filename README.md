@@ -1,4 +1,4 @@
-# IMG 410 Final Project: Rendering Triangles
+# CS450 Final Project: Parallel Raytracer with BVH
 
 ## Usage
 - To build: Type `make` into the commmand line while in the root directory. Use `make clean` to clean build directory.
@@ -8,15 +8,14 @@
 
         ./build/raycast image_width image_height input.scene output.ppm
 
-- There are example scene files in the `examples` directory
-    
-    **NOTE:** camera aspect ratio for `Earth_With_Moon.scene` is 2:1, set image_width and image_height accordingly to avoid a stretched image
+- There are example scene/mesh files in the `examples` directory
+- All example scenes cameras have an aspect ratio of 4:3, so set output dimensions accordingly to avoid squashing/stretching
 
-- Textures are stored in base directory for simplicity.
 - When running **don't** change directory, Run from project root as specified above
 
 ## Known Issues
 - Scene file parser is unable to handle illegal files gracefully, please only use legal scene files
+- OBJ file parser can only parse lines starting with v or f and that contain no slashes and exactly 3 entries
 
 ## Author
 Tyler Bryant, twb89@nau.edu
